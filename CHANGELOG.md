@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/elibosley/aula-f75-max/compare/v0.3.0...v0.3.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **s75pro:** reopen the bootloader after USB re-enumeration ([#10](https://github.com/elibosley/aula-f75-max/issues/10)) ([2ab0b66](https://github.com/elibosley/aula-f75-max/commit/2ab0b6694e852abf079b7e16ee22673d6551144f))
+
 ## [0.3.0](https://github.com/elibosley/aula-f75-max/compare/v0.2.0...v0.3.0) (2026-11-19)
 
 
