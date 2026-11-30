@@ -135,14 +135,34 @@ def libusb_library(name):
     return find_library('usb-1.0') or find_library('libusb-1.0')
 
 
+class UsbTargetNotFound(RuntimeError):
+    """The requested USB target is absent."""
+
+
+def usb_location(device):
+    # USB addresses can change across a reset. The bus and full port path
+    # identify the connection as long as the device stays plugged in.
+    if device.bus is None or not device.port_numbers:
+        return None
+    return device.bus, tuple(device.port_numbers)
+
+
 class Rom:
-    def __init__(self, vid=0x0c45, pid=0x800a):
+    def __init__(self, vid=0x0c45, pid=0x800a, *, location=None):
         self.backend = usb.backend.libusb1.get_backend(find_library=libusb_library)
         devices = list(usb.core.find(find_all=True, idVendor=vid, idProduct=pid, backend=self.backend))
+        if location is not None:
+            devices = [device for device in devices if usb_location(device) == location]
+        if not devices:
+            raise UsbTargetNotFound('Exactly one requested USB target must be present')
         if len(devices) != 1:
             raise RuntimeError('Exactly one requested USB target must be present')
         self.device = devices[0]
         self.handle = self.device._ctx.managed_open()
+
+    @property
+    def location(self):
+        return usb_location(self.device)
 
     def close(self):
         usb.util.dispose_resources(self.device)
