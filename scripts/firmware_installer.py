@@ -1,4 +1,5 @@
 """Desktop USB installation of a bundled, model-qualified firmware release."""
+from contextlib import closing
 import hashlib
 import json
 import sys
@@ -8,13 +9,28 @@ import threading
 import time
 import uuid
 
-from flash_keyboard import Rom, program, verify_system_checks
+from usb.core import USBError
+
+from flash_keyboard import Rom, UsbTargetNotFound, program, verify_system_checks
 from keyboard_models import identify, model
 from keyboard_customize import hid_backend
 from keyboard_transport_lock import TransportLock
 from recovery_image import verify_recovery
 
 ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
+BOOTLOADER_WAIT_SECONDS = 8
+
+
+def wait_for_bootloader(location):
+    deadline = time.monotonic() + BOOTLOADER_WAIT_SECONDS
+    while True:
+        try:
+            return Rom(0x0c45, 0x7140, location=location)
+        except (UsbTargetNotFound, USBError) as error:
+            if time.monotonic() >= deadline:
+                raise RuntimeError('Could not open the bootloader on the same USB port. '
+                                   'No firmware was erased.') from error
+            time.sleep(.1)
 
 
 def load_bundle(model_id, directory):
@@ -82,8 +98,9 @@ class FirmwareInstaller:
         return self.snapshot()
 
     def install(self):
-        rom = None
-        receipt = dict(attempt=uuid.uuid4().hex, erase_requested=False, program_verified=False)
+        return_failed = False
+        receipt = dict(attempt=uuid.uuid4().hex, erase_requested=False, program_verified=False,
+                       bootloader_entry_requested=False, bootloader_opened=False)
         path = None
         def save():
             self.update(stage=receipt.get('stage', 'checking'), bytes_written=receipt.get('bytes_written', 0))
@@ -106,34 +123,48 @@ class FirmwareInstaller:
                 # No raw flashing path is exposed for other models or arbitrary files.
                 receipt.update(target=target['id'], image_sha256=hashlib.sha256(image).hexdigest(), stage='entering_bootloader')
                 save()
-                rom = Rom(0x0c45, 0x800a)
-                rom.write(bytes.fromhex('aa42895aff7162cc') + bytes(56))
-                time.sleep(.1)
-                identity = rom.identify()
-                current = rom.sum()
-                receipt.update(identity_before=identity, checksum_before=current)
+                with closing(Rom(0x0c45, 0x800a)) as stock:
+                    location = stock.location
+                    if location is None:
+                        raise RuntimeError('Could not identify the keyboard’s USB port. No firmware was erased.')
+                    receipt['bootloader_entry_requested'] = True
+                    save()
+                    try:
+                        stock.write(bytes.fromhex('aa42895aff7162cc') + bytes(56))
+                    except (USBError, RuntimeError):
+                        # A successful handoff can disconnect before the write returns.
+                        receipt['bootloader_entry_report_completed'] = False
+                    else:
+                        receipt['bootloader_entry_report_completed'] = True
+                receipt['stage'] = 'waiting_for_bootloader'
                 save()
-                if current not in stock_checksums:
-                    raise ValueError('Installed firmware version is unrecognized. Installation stopped before erase.')
-                self.update(message='Installing custom firmware. Keep the USB cable connected.')
-                program(rom, image, current, receipt, save)
-                receipt.update(stage='restarting', return_requested=True)
-                save()
-                rom.command(7)
-                receipt['stage'] = 'programmed_return_requested'
-                save()
+                with closing(wait_for_bootloader(location)) as rom:
+                    try:
+                        receipt['bootloader_opened'] = True
+                        identity = rom.identify()
+                        current = rom.sum()
+                        receipt.update(identity_before=identity, checksum_before=current)
+                        save()
+                        if current not in stock_checksums:
+                            raise ValueError('Installed firmware version is unrecognized. Installation stopped before erase.')
+                        self.update(message='Installing custom firmware. Keep the USB cable connected.')
+                        program(rom, image, current, receipt, save)
+                        receipt.update(stage='restarting', return_requested=True)
+                        save()
+                        rom.command(7)
+                        receipt['stage'] = 'programmed_return_requested'
+                        save()
+                    except Exception:
+                        if not receipt['erase_requested']:
+                            try:
+                                rom.command(7)
+                            except Exception:
+                                return_failed = True
+                        raise
             self.update(stage='complete', busy=False, message='Firmware programming and checksum verification completed. The keyboard is restarting.')
         except Exception as error:
-            recovery = receipt['erase_requested']
-            if rom is not None and not recovery:
-                try:
-                    rom.command(7)
-                except Exception:
-                    recovery = True
+            recovery = receipt['erase_requested'] or return_failed
             receipt.update(stage='recovery_required' if recovery else 'failed_before_erase', error=str(error))
             if path is not None:
                 save()
             self.update(busy=False, message=str(error), recovery_required=recovery)
-        finally:
-            if rom is not None:
-                rom.close()
