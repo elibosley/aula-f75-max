@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>F75 Studio · Actions</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="hardware.css">
+  <link rel="stylesheet" href="action-deck-tokens.css">
+  <link rel="stylesheet" href="actions.css">
+</head>
+<body class="studio-shell action-studio">
+  <header><span class="wordmark">F75 <span>Studio</span></span></header>
+  <nav class="desktop-sections" aria-label="Studio">
+    <p class="sidebar-label">Keyboard</p>
+    <a href="hardware.html">Settings</a>
+    <a href="actions.html" aria-current="page">Actions</a>
+    <a href="firmware.html">Firmware and simulator</a>
+  </nav>
+  <main>
+    <div class="intro">
+      <h1>Actions</h1>
+      <p>Assign shortcuts and test them from a preview of your keyboard screen.</p>
+    </div>
+    <div class="actions-layout">
+      <section class="hardware-card action-preview" aria-labelledby="preview-heading">
+        <div class="action-card-heading">
+          <h2 id="preview-heading">Screen preview</h2>
+          <label>
+            <span class="sr-only">Preview keyboard</span>
+            <select id="action-model">
+              <option value="l99">AULA L99 · Touch</option>
+              <option value="s75">S75 Pro · Wheel</option>
+            </select>
+          </label>
+        </div>
+        <p class="note" id="preview-input">Tap an action to run it in Studio. The keyboard is simulated.</p>
+        <div id="action-screen" class="action-screen" data-model="l99" tabindex="0"
+             aria-label="Simulated keyboard screen" aria-describedby="preview-input">
+          <div class="action-screen-header">
+            <strong id="screen-page">Desk</strong>
+            <span id="screen-host" class="action-state">Connecting…</span>
+          </div>
+          <div id="action-tiles" class="action-tiles"></div>
+          <p id="screen-result" class="screen-result" aria-live="polite">Checking Studio…</p>
+        </div>
+        <div id="wheel-controls" class="color-tools wheel-controls" hidden>
+          <button id="wheel-previous" type="button">Previous</button>
+          <button id="wheel-press" type="button">Press wheel</button>
+          <button id="wheel-next" type="button">Next</button>
+        </div>
+      </section>
+      <section class="hardware-card action-settings" aria-labelledby="assign-heading">
+        <div class="action-card-heading">
+          <h2 id="assign-heading">Assign actions</h2>
+          <label>
+            <span class="sr-only">Action page</span>
+            <select id="action-page">
+              <option value="desk">Desk</option>
+              <option value="focus">Focus</option>
+            </select>
+          </label>
+        </div>
+        <p class="note">Assignments last for this Studio session.</p>
+        <p id="action-device" class="note" role="status"></p>
+        <p id="action-connection" class="note">Checking host connection…</p>
+        <button id="action-reconnect" type="button" hidden>Check connection</button>
+        <fieldset id="action-slots" disabled>
+          <legend class="sr-only">Screen slots</legend>
+        </fieldset>
+      </section>
+    </div>
+  </main>
+  <script src="actions.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "F75 Studio",
+  "startingPoints": [
+    {"name": "Action deck", "path": "action-deck/index.html"}
+  ],
+  "tokens": [
+    {"name": "Studio action deck", "definedIn": "action-deck/tokens.css"}
+  ],
+  "globalCssPaths": ["action-deck/tokens.css", "action-deck/preview.css"]
+}
