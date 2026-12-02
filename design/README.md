@@ -4,9 +4,15 @@ Open the [hosted action deck simulator](https://aula-action-deck-simulator.ekbos
 
 ## Foundations
 
-The desktop shell extends the settings window in [Studio](../ui/hardware.html). Use its system typography, blue selection, light and dark appearance, restrained borders and visible focus. [Tokens](../ui/simulator/tokens.css) define semantic colors, spacing and control sizes for this surface. The onboard example uses the existing mint screen accent with a dark background. Use device-local appearance settings for other onboard themes. Keep text and a visible outline or status word whenever color carries information.
+The desktop shell extends the settings window in [Studio](../ui/hardware.html). Use its system typography, blue selection, light and dark appearance, restrained borders and visible focus. [Tokens](../ui/simulator/tokens.css) define semantic colors, spacing and control sizes for this surface. The simulator gives the existing companion sprites a lavender and rose scene. The action tiles inherit this palette and let each shortcut choose its own color and icon. Keep text and a visible outline or status word whenever color carries information.
 
-The desktop edits the deck as a list and the keyboard shows the same order as tiles. The 320 × 480 AULA L99 touchscreen specimen shows 12 slots in a three-column grid. Tap runs an action directly. The 135 × 240 S75 Pro has six slots in two columns. Turn the wheel to select, press to run and use the same selection outline. Native keyboard events provide equivalent input in the browser specimen. Scale the sample view on narrow browser windows. Device input, geometry and action capacity in production come from the active model profile.
+Select a tile to edit its action, label, icon or color. Drag or use the move buttons to reorder tiles. Pages and companion choices save in browser storage. The 320 × 480 AULA L99 touchscreen specimen shows 12 slots in a three-column grid. Tap selects a tile in Customize and runs it in Try actions. The 135 × 240 S75 Pro has six slots in two columns. Turn the wheel to select, press to run and use the same selection outline. Native keyboard events provide equivalent input in the browser specimen. Scale the sample view on narrow browser windows. Device input, geometry and action capacity in production come from the active model profile.
+
+## Connection behavior
+
+- USB opens the deck and enables customization. A confirmed wired L99 in Studio switches the preview to USB setup.
+- Bluetooth opens the animated companion home with quick actions. Onboard controls and media keys stay available. Studio-only shortcuts show USB only.
+- Offline keeps the companion and onboard controls. The public page simulates each mode. Physical L99 Bluetooth action delivery still needs hardware validation.
 
 ## Actions and feedback
 

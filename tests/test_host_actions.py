@@ -20,7 +20,10 @@ class HostActionsTest(unittest.TestCase):
         stack.enter_context(patch.object(desktop, 'bluetooth_status_probe', return_value=None))
         self.device_inventory = stack.enter_context(patch.object(
             desktop.l99_diagnostics, 'collect',
-            return_value={'observations': {'detection': 'l99_product_name_observed'}},
+            return_value={'observations': {
+                'detection': 'l99_product_name_observed',
+                'usb_interfaces': [{'l99_product_name_match': True, 'usb_bus_reported': True}],
+            }},
         ))
         self.launch = stack.enter_context(patch.object(desktop.subprocess, 'run'))
         self.origin = stack.enter_context(desktop.editor_server())
@@ -54,7 +57,7 @@ class HostActionsTest(unittest.TestCase):
             self.assertEqual({item['id'] for item in catalog['actions']}, actions.keys())
             self.assertEqual(catalog['device'], {
                 'model': 'AULA L99', 'detection': 'l99_product_name_observed',
-                'hardware_qualification': 'unverified',
+                'usb_detected': True, 'hardware_qualification': 'unverified',
             })
             self.launch.assert_not_called()
             for action_id, bundle_id in actions.items():
@@ -76,7 +79,13 @@ class HostActionsTest(unittest.TestCase):
         self.assertTrue(catalog['available'])
         self.assertNotIn('private device access details', str(catalog))
         self.assertEqual(catalog['device']['detection'], 'enumeration_unavailable')
+        self.assertFalse(catalog['device']['usb_detected'])
         self.launch.assert_not_called()
+
+    def test_exact_name_with_unknown_bus_does_not_enable_usb_detection(self):
+        self.device_inventory.return_value['observations']['usb_interfaces'][0]['usb_bus_reported'] = False
+        with urlopen(self.url, timeout=2) as response:
+            self.assertFalse(json.load(response)['device']['usb_detected'])
 
     def test_host_origin_session_and_input_checks_precede_launch(self):
         body = {'action_id': 'open-notes', 'request_id': 'test-01'}

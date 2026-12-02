@@ -50,3 +50,46 @@
     --error: #ffb7bf;
   }
 }
+
+.simulator {
+  --accent: #713c94;
+  --accent-hover: #582a79;
+  --selection: #f3e9fb;
+  --scene-glow: #fff4f0;
+  --scene-start: #f5d8e9;
+  --scene-end: #cfc5ee;
+  --device-edge: #a48fbd;
+  --device-case: #6a557e;
+  --device-rim: #534261;
+  --device-shadow: #3b224a44;
+  --screen-background: #211831;
+  --screen-text: #fff5fa;
+  --screen-muted: #e0cce9;
+  --screen-mint: #a0efd7;
+  --screen-outline: #6d527e;
+  --screen-selected: #573762;
+  --screen-violet: #553a77;
+  --screen-rose: #78476c;
+  --screen-starlight: #b075aa99;
+  --screen-spark: #ffe6f8cc;
+  --screen-shimmer: #ffffff20;
+  --tile-lavender: #c9b2ff;
+  --tile-rose: #ffafda;
+  --tile-mint: #8de9d0;
+  --tile-sky: #a1d6ff;
+  --tile-peach: #ffc493;
+  --swatch-edge: #5c4a64;
+}
+
+@media (prefers-color-scheme: dark) {
+  .simulator {
+    --accent: #e1bbff;
+    --on-accent: #30203f;
+    --accent-hover: #efd7ff;
+    --selection: #452e59;
+    --scene-glow: #8770a173;
+    --scene-start: #4d3555;
+    --scene-end: #342b51;
+    --device-shadow: #0007;
+  }
+}

@@ -6,96 +6,116 @@
   <title>AULA Action Deck Simulator · F75 Studio</title>
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="preview.css">
+  <script src="../companion-motion.js" defer></script>
   <script src="preview.js" defer></script>
 </head>
-<body>
+<body class="simulator">
   <header class="app-bar">
     <span class="wordmark">F75 <span>Studio</span></span>
-    <span class="preview-mark">Simulator</span>
+    <label class="top-control" for="device"><span>Keyboard</span></label>
+    <select id="device">
+      <option value="l99">AULA L99</option>
+      <option value="s75">AULA S75 Pro</option>
+    </select>
   </header>
-  <div class="shell">
-    <nav class="sidebar" aria-label="Preview sections">
-      <p>Keyboard</p>
-      <a href="#actions" aria-current="page">Action deck</a>
-      <a href="#screen">Screen preview</a>
-      <a href="#connection">Connection</a>
-    </nav>
-    <main>
-      <div class="page-heading">
-        <h1>Action deck simulator</h1>
-        <p>Try the L99 touchscreen or S75 Pro wheel. Keyboard and computer actions are simulated in this browser.</p>
+  <main>
+    <div class="page-heading">
+      <div><h1>Action Deck</h1><p>Set up over USB. Take your companion and shortcuts with you on Bluetooth.</p></div>
+      <div class="transport">
+        <label for="host">Simulate connection</label>
+        <select id="host">
+          <option value="usb">USB · Setup</option>
+          <option value="bluetooth">Bluetooth · Use</option>
+          <option value="offline">Offline</option>
+        </select>
+        <p id="connection-status">Browser simulation</p>
       </div>
-      <noscript><p>Enable JavaScript to run the simulator.</p></noscript>
-      <div class="workspace">
-        <section class="card actions-card" id="actions" aria-labelledby="actions-heading">
-          <div class="section-heading">
-            <h2 id="actions-heading">Actions</h2>
-            <label class="compact-field" for="page">Page
-              <select id="page">
-                <option value="desk">Desk</option>
-                <option value="focus">Focus</option>
-              </select>
-            </label>
-          </div>
-          <form class="editor" id="editor">
-            <h3 id="editor-heading">Action settings</h3>
-            <label for="assignment">Action</label>
-            <select id="assignment"></select>
-            <button type="submit">Assign to tile</button>
-          </form>
-          <ol class="action-list" id="action-list" aria-label="Actions on the selected page"></ol>
-        </section>
-        <section class="card screen-card" id="screen" aria-labelledby="screen-heading">
-          <div class="section-heading">
-            <h2 id="screen-heading">Screen preview</h2>
-            <span class="hint" id="screen-size">320 × 480</span>
-          </div>
-          <div class="device-stage" data-model="l99">
-            <div class="keyboard-face">
-              <div class="panel" id="panel" aria-label="Keyboard screen">
-                <div class="panel-title">
-                  <span id="panel-page">Desk</span>
-                  <span id="panel-host">Host ready</span>
-                </div>
-                <div class="tiles" id="tiles" role="group" aria-label="Action tiles"></div>
-                <div class="panel-footer" id="panel-footer" aria-hidden="true">Tap to run</div>
+    </div>
+    <noscript><p>Enable JavaScript to run the simulator.</p></noscript>
+    <div class="workspace">
+      <section class="preview-card" aria-labelledby="preview-heading">
+        <div class="section-heading">
+          <h2 id="preview-heading">Keyboard screen</h2>
+          <span class="hint" id="screen-size"></span>
+        </div>
+        <div class="device-stage" data-model="l99">
+          <div class="keyboard-face">
+            <div class="panel" id="panel" tabindex="0" aria-label="Simulated keyboard screen" data-view="deck">
+              <div class="panel-title">
+                <span class="panel-link-status"><i aria-hidden="true"></i><span id="panel-host">USB Setup</span></span>
+                <span id="panel-battery">84%</span>
+              </div>
+              <div class="panel-scene">
+                <button class="portrait" id="pet" type="button" aria-label="Play with Lumi">
+                  <canvas id="companion" width="80" height="80" aria-hidden="true"></canvas>
+                </button>
+                <canvas id="visitor" width="20" height="20" aria-hidden="true" hidden></canvas>
+                <div class="scene-caption"><strong id="companion-name">Lumi</strong><span id="panel-page">Desk</span></div>
+              </div>
+              <div class="tiles" id="tiles" role="group" aria-label="Action tiles"></div>
+              <div id="home-summary" class="home-summary" hidden><strong id="home-clock"></strong><span id="home-actions"></span></div>
+              <div id="home-quick" class="home-quick" role="group" aria-label="Quick actions" hidden></div>
+              <div class="panel-nav" role="group" aria-label="Screen pages">
+                <button id="home-tab" type="button" aria-pressed="false">Home</button>
+                <button id="deck-tab" type="button" aria-pressed="true">Actions</button>
               </div>
             </div>
           </div>
-          <div class="screen-controls">
-            <label class="compact-field" for="device">Keyboard
-              <select id="device">
-                <option value="l99">AULA L99</option>
-                <option value="s75">AULA S75 Pro</option>
-              </select>
-            </label>
-            <p class="hint" id="input-hint">Tap a tile to simulate touchscreen input.</p>
-            <div class="wheel-controls" id="wheel" aria-label="Simulated wheel" hidden>
-              <button id="previous" type="button">Previous</button>
-              <button id="press" type="button" class="primary">Press</button>
-              <button id="next" type="button">Next</button>
+        </div>
+        <div id="wheel" class="wheel-controls" aria-label="Simulated wheel" hidden>
+          <button id="previous" type="button">Previous</button><button id="press" type="button">Press wheel</button><button id="next" type="button">Next</button>
+        </div>
+        <p id="activity" class="activity" role="status">Select a tile to customize it, or choose Try actions.</p>
+        <section class="companions" aria-labelledby="companions-heading">
+          <h3 id="companions-heading">Desk companions</h3>
+          <div id="character-picker" class="character-picker" role="group" aria-label="Desk companions"></div>
+          <p id="character-description" class="hint"></p>
+        </section>
+      </section>
+      <section class="settings-card" aria-labelledby="settings-heading">
+        <div class="section-heading">
+          <h2 id="settings-heading">Customize deck</h2>
+          <div class="mode-switch" id="mode-switch" role="group" aria-label="Interaction mode">
+            <button id="customize" type="button" aria-pressed="true">Customize</button>
+            <button id="try-actions" type="button" aria-pressed="false">Try actions</button>
+          </div>
+        </div>
+        <p id="setup-hint" class="hint"></p>
+        <div class="page-controls">
+          <label for="page">Page</label><select id="page"></select>
+          <button id="add-page" type="button">Add page</button>
+        </div>
+        <fieldset id="page-settings">
+          <legend class="sr-only">Page settings</legend>
+          <label for="rename-page">Page name</label>
+          <input id="rename-page" maxlength="18" autocomplete="off">
+        </fieldset>
+        <form id="editor">
+          <fieldset id="tile-settings">
+            <legend id="editor-heading">Tile 1</legend>
+            <label for="assignment">Action</label>
+            <select id="assignment"></select>
+            <label for="tile-label">Label</label>
+            <input id="tile-label" maxlength="18" autocomplete="off">
+            <label for="tile-icon">Icon</label>
+            <select id="tile-icon"></select>
+            <span id="color-label">Tile color</span>
+            <div class="palette" id="palette" role="group" aria-labelledby="color-label"></div>
+            <div class="edit-controls">
+              <button id="move-earlier" type="button">Move earlier</button>
+              <button id="move-later" type="button">Move later</button>
+              <button type="submit" class="primary">Save tile</button>
             </div>
-            <p class="activity" id="activity" role="status">Choose an action to try it in the preview.</p>
-          </div>
-        </section>
-        <section class="card connection-card" id="connection" aria-labelledby="connection-heading">
-          <div class="section-heading">
-            <h2 id="connection-heading">Connection</h2>
-            <label class="compact-field" for="host">Computer
-              <select id="host">
-                <option value="connected">Connected</option>
-                <option value="disconnected">Disconnected</option>
-              </select>
-            </label>
-          </div>
-          <p class="hint">Simulate feedback from the computer. These controls affect the preview.</p>
-          <div class="receiver-controls">
-            <button id="host-mic" type="button">Mute mic on computer</button>
-            <label class="check"><input type="checkbox" id="fail-next"> Fail the next computer action</label>
-          </div>
-        </section>
-      </div>
-    </main>
-  </div>
+          </fieldset>
+        </form>
+        <ul id="available-actions" class="available-actions" aria-label="Available actions on this page" hidden></ul>
+        <details class="host-control">
+          <summary>Simulated computer controls</summary>
+          <button id="host-mic" type="button">Mute mic on computer</button>
+          <label class="check"><input type="checkbox" id="fail-next"> Fail the next computer action</label>
+        </details>
+      </section>
+    </div>
+  </main>
 </body>
 </html>

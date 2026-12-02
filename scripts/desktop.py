@@ -174,19 +174,23 @@ class EditorRequest(SimpleHTTPRequestHandler):
 
     def send_host_action_catalog(self):
         available = sys.platform == 'darwin'
+        usb_detected = False
         try:
             inventory = l99_diagnostics.collect()
         except (ImportError, OSError, RuntimeError):
             detection = 'enumeration_unavailable'
         else:
-            detection = inventory['observations']['detection']
+            observations = inventory['observations']
+            detection = observations['detection']
+            usb_detected = any(row['l99_product_name_match'] and row['usb_bus_reported']
+                               for row in observations['usb_interfaces'])
         self.action_response({
             'available': available,
             'reason': None if available else HOST_ACTION_UNAVAILABLE,
             'actions': [{'id': action_id, 'label': f'Open {name}'}
                         for action_id, (name, _) in HOST_ACTIONS.items()],
             'device': {'model': l99_diagnostics.PRODUCT_NAME, 'detection': detection,
-                       'hardware_qualification': 'unverified'},
+                       'usb_detected': usb_detected, 'hardware_qualification': 'unverified'},
         })
 
     def run_host_action(self):
