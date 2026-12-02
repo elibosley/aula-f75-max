@@ -84,3 +84,27 @@ With indicator firmware installed, **Lighting → Lock and Fn lights** sets sepa
 The Firmware and simulator page includes a 135 × 240 portrait S75 Pro preview using the shared C controls and renderer. It provides Home and menu navigation, wheel controls, companion selection and simulated typing. The C preview is packaged in the macOS build. Windows and Linux retain the editor and report the preview platform requirement.
 
 The USB installation workflow and button are present. Installation requires a bundled release qualified for the exact model and original firmware version. The S75 board port is still in development, so its installation button remains unavailable. Display and matrix routine simulation do not qualify the complete controller firmware or recovery path. See the [S75 Pro target status](../firmware/targets/s75pro/README.md).
+
+## AULA L99 action deck preview
+
+Open **Actions** in the Studio sidebar. Choose Desk or Focus and assign an
+action to any of the 12 L99 tiles. The L99 preview uses the vendor's 320 × 480
+display layout. The six-slot S75 Pro preview uses wheel navigation. These are
+software previews and assignments apply to the current Studio session.
+
+Pressing a preview tile can open Calendar, Calculator or Notes on macOS.
+Studio shows when the local request is running and displays the computer's
+reply on the simulated screen. Preview brightness and page switching work with the host unavailable. Windows and Linux show the host action availability state.
+
+To identify a wired L99 without opening a HID handle or changing firmware,
+run `python scripts/l99_diagnostics.py` in the desktop environment. The report
+uses the exact L99 USB product name and keeps vendor catalog details separate
+from observed descriptors. The S75 Pro shares the same VID/PID.
+
+The [action deck design](../design/README.md) covers touch, wheel,
+action assignment, offline controls and feedback. The L99 vendor lists
+separate keyboard and display firmware and exposes per-key RGB, macros,
+screen media, and system telemetry. Touch input, display transport,
+assignment persistence on the device and firmware recovery require testing
+on the L99 hardware revision before Studio can enable them. See the
+[OEM download and display guide](https://mykeeb.com/downloads/).

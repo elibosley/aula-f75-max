@@ -31,13 +31,19 @@ class DesktopShellTest(unittest.TestCase):
     def test_native_menu_uses_the_same_guarded_editor_commands(self):
         calls = []
         menu = keyboard_menu(types.SimpleNamespace(evaluate_js=calls.append, load_url=calls.append), 'http://127.0.0.1:1234')[0]
-        actions = [item for item in menu.items if hasattr(item, 'function')]
-        for item in actions:
-            item.function()
-        self.assertEqual(calls[:2], ['window.F75Studio?.reload()', 'window.F75Studio?.clock()'])
-        self.assertEqual(calls[2], 'http://127.0.0.1:1234/firmware.html')
-        self.assertEqual(len(actions), 10)
-        self.assertEqual(calls[-1], 'window.F75Studio?.navigate("status")')
+        actions = {item.title: item.function for item in menu.items if hasattr(item, 'function')}
+        expected = {
+            'Reload Settings': 'window.F75Studio?.reload()',
+            'Sync Clock': 'window.F75Studio?.clock()',
+            'Actions': 'http://127.0.0.1:1234/actions.html',
+            'Install Custom Firmware': 'http://127.0.0.1:1234/firmware.html',
+            'Notifications': 'window.F75Studio?.navigate("status")',
+        }
+        for title, command in expected.items():
+            with self.subTest(title=title):
+                calls.clear()
+                actions[title]()
+                self.assertEqual(calls, [command])
 
 
 if __name__ == '__main__':
