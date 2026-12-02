@@ -298,7 +298,7 @@ def check(origin, use_keyboard):
     hid = hid_backend()
     if sys.platform == 'linux' and hid.__name__ != 'hidraw':
         raise RuntimeError('The Linux desktop package requires the hidraw backend.')
-    for asset in ('hardware.html', 'hardware.js', 'hardware.css', 'autosave.js', 'transfer-progress.js', 'studio.js', 'companions.html', 'firmware.html', 'firmware.js', 'firmware.css', 'actions.html', 'actions.js', 'actions.css', 'action-deck-tokens.css'):
+    for asset in ('hardware.html', 'hardware.js', 'hardware.css', 'autosave.js', 'transfer-progress.js', 'studio.js', 'companions.html', 'firmware.html', 'firmware.js', 'firmware.css', 'actions.html', 'actions.js', 'actions.css', 'simulator/index.html', 'simulator/preview.css', 'simulator/preview.js', 'simulator/tokens.css', 'simulator/panel-tokens.css'):
         with urlopen(f'{origin}/{asset}', timeout=5) as response:
             if not response.read():
                 raise RuntimeError(f'Missing desktop asset: {asset}')
