@@ -1,6 +1,6 @@
 # F75 Studio action deck design
 
-Open [the action deck simulator](../ui/simulator/index.html) in a browser. All activity in this specimen is simulated. Studio and the keyboard are represented side by side so an assignment, selection or update from the computer is visible in both places.
+Open the [hosted action deck simulator](https://aula-action-deck-simulator.ekbosley.workers.dev/) in a browser. Studio also links to the same simulator from **Firmware and simulator**. All activity in this specimen is simulated. Studio and the keyboard are represented side by side so an assignment, selection or update from the computer is visible in both places.
 
 ## Foundations
 
