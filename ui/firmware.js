@@ -26,6 +26,7 @@ async function checkFirmware(){
  try{
   const result=await api.firmware_availability();
   $('#firmware-availability').textContent=result.message;
+  $('#install-firmware').textContent=result.preview?'Install experimental firmware':'Install custom firmware';
   $('#install-firmware').disabled=!result.available;
  }catch(error){$('#firmware-availability').textContent=error.message||String(error);$('#install-firmware').disabled=true;}
  finally{$('#check-firmware').disabled=false;}

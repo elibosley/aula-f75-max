@@ -13,7 +13,7 @@ from usb.core import USBError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from firmware_installer import FirmwareInstaller, load_bundle
-from flash_keyboard import Rom, UsbTargetNotFound
+from flash_keyboard import HidRom, Rom, UsbTargetNotFound
 from keyboard_models import identify
 from test_flash_protocol import IMAGE, SimulatedRom
 
@@ -82,7 +82,7 @@ class FirmwareInstallerTest(unittest.TestCase):
             stock = Mock(location=LOCATION)
             rom = InstallerRom()
             with patch('firmware_installer.hid_backend', return_value=SimpleNamespace(enumerate=lambda *args: [S75])), \
-                    patch('firmware_installer.load_bundle', return_value=(IMAGE, [0x1234])), \
+                    patch('firmware_installer.load_bundle', return_value=(IMAGE, [0x1234], False)), \
                     self.connect(stock, lambda: rom):
                 installer.install()
             self.assertTrue(rom.returned and rom.closed)
@@ -98,7 +98,7 @@ class FirmwareInstallerTest(unittest.TestCase):
             bootloader = Mock(side_effect=[UsbTargetNotFound('still reconnecting'),
                                            USBError('bootloader temporarily unavailable'), rom])
             with patch('firmware_installer.hid_backend', return_value=SimpleNamespace(enumerate=lambda *args: [S75])), \
-                    patch('firmware_installer.load_bundle', return_value=(IMAGE, [0x0e8e])), \
+                    patch('firmware_installer.load_bundle', return_value=(IMAGE, [0x0e8e], False)), \
                     self.connect(stock, bootloader), patch('firmware_installer.time.sleep'), \
                     contextlib.redirect_stdout(io.StringIO()):
                 installer.install()
@@ -117,7 +117,7 @@ class FirmwareInstallerTest(unittest.TestCase):
             stock = Mock(location=LOCATION)
             bootloader = Mock(side_effect=UsbTargetNotFound('not on this port'))
             with patch('firmware_installer.hid_backend', return_value=SimpleNamespace(enumerate=lambda *args: [S75])), \
-                    patch('firmware_installer.load_bundle', return_value=(IMAGE, [0x0e8e])), \
+                    patch('firmware_installer.load_bundle', return_value=(IMAGE, [0x0e8e], False)), \
                     self.connect(stock, bootloader), patch('firmware_installer.BOOTLOADER_WAIT_SECONDS', 0):
                 installer.install()
             bootloader.assert_called_once()
@@ -132,7 +132,7 @@ class FirmwareInstallerTest(unittest.TestCase):
             installer = FirmwareInstaller(data_root=temporary)
             stock = Mock(location=None)
             with patch('firmware_installer.hid_backend', return_value=SimpleNamespace(enumerate=lambda *args: [S75])), \
-                    patch('firmware_installer.load_bundle', return_value=(IMAGE, [0x0e8e])), \
+                    patch('firmware_installer.load_bundle', return_value=(IMAGE, [0x0e8e], False)), \
                     patch('firmware_installer.Rom', return_value=stock) as opened:
                 installer.install()
             opened.assert_called_once_with(0x0c45, 0x800a)
@@ -162,3 +162,51 @@ class FirmwareInstallerTest(unittest.TestCase):
             installer.start()
             installer.start()
         thread.assert_called_once()
+
+    def test_in_place_rom_requires_original_collection_and_valid_identity_before_erase(self):
+        command = dict(S75, interface_number=3, usage_page=0xff13, usage=1)
+        for changed, invalid_ack in ((False, False), (False, True), (True, False)):
+            with self.subTest(changed=changed, invalid_ack=invalid_ack), tempfile.TemporaryDirectory() as temporary:
+                installer = FirmwareInstaller(data_root=temporary)
+                stock = Mock(location=LOCATION)
+                rom = InstallerRom()
+                if invalid_ack:
+                    rom.identify = Mock(side_effect=RuntimeError('Invalid ROM ACK'))
+                after = dict(command, path=b'changed' if changed else command['path'], product_string='')
+                hid = Mock()
+                hid.enumerate.side_effect = [[command], [after]]
+                bootloader = Mock(side_effect=UsbTargetNotFound('no 7140'))
+                with patch('firmware_installer.sys.platform', 'darwin'), \
+                        patch('firmware_installer.hid_backend', return_value=hid), \
+                        patch('firmware_installer.load_bundle', return_value=(IMAGE, [0x0e8e], True)), \
+                        self.connect(stock, bootloader), \
+                        patch('firmware_installer.BOOTLOADER_WAIT_SECONDS', 0), \
+                        patch('firmware_installer.HidRom', return_value=rom) as open_hid, \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    installer.install()
+                receipt = json.loads(next(Path(temporary).glob('*.json')).read_text())
+                if changed:
+                    open_hid.assert_not_called()
+                else:
+                    open_hid.assert_called_once_with(hid, command['path'])
+                    self.assertTrue(rom.closed)
+                    self.assertEqual(receipt['bootloader_usb_id'], '0c45:800a')
+                flashed = not (changed or invalid_ack)
+                self.assertEqual(receipt['erase_requested'], flashed)
+                self.assertEqual(receipt['program_verified'], flashed)
+                self.assertEqual(rom.returned, flashed)
+
+    def test_hid_rom_normalizes_unnumbered_reports_and_rejects_an_echo(self):
+        hid = Mock()
+        device = hid.device.return_value
+        device.send_feature_report.return_value = 65
+        response = bytes.fromhex('01aa5500fafafafa20050000ffff5a5a').ljust(64, b'\0')
+        device.get_feature_report.side_effect = [b'\0' + response, response, b'\0' + bytes(64)]
+        with contextlib.closing(HidRom(hid, b'path')) as rom:
+            for _ in range(2):
+                self.assertEqual(rom.identify()['chip'], 5)
+            with self.assertRaisesRegex(RuntimeError, 'Invalid ROM ACK'):
+                rom.identify()
+        device.open_path.assert_called_once_with(b'path')
+        device.close.assert_called_once()
+        device.send_feature_report.assert_called_with(b'\0' + response[:4].ljust(64, b'\0'))

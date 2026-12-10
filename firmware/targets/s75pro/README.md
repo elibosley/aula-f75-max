@@ -26,7 +26,13 @@ A release contains `release.json`, `firmware.bin`, `firmware.elf`, `build.json`,
 
 The installer checks the stock USB product name, requires one USB target, identifies its ROM, checks the installed checksum before erasing, runs the existing verified programming protocol, verifies the programmed checksum, and requests a restart. It writes a private installation receipt and reports failures that need ROM recovery. First installation uses the default custom settings described in the app. Updates from existing custom firmware are outside this initial stock-install path and are rejected by its version check.
 
-No hardware-qualified S75 release is bundled. The linked development candidate and its test instructions are below. The desktop installer remains unavailable until physical validation is complete.
+Standard Studio builds require a hardware-qualified S75 release. For an Apple
+Silicon test build, run `python scripts/build_desktop.py --s75-preview <verified-firmware-dir>`
+with the linked image and its adapter and system test receipts. The app marks
+installation as experimental. It requires the live V1.10 stock checksum
+`d100` before erase. If `7140` does not appear, Studio checks the original
+macOS HID collection at `800a` for a valid bootloader identity and checksum.
+An interrupted first flash can leave the keyboard unusable.
 
 ## Linked firmware port
 

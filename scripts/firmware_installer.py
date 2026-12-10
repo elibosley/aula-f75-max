@@ -11,7 +11,7 @@ import uuid
 
 from usb.core import USBError
 
-from flash_keyboard import Rom, UsbTargetNotFound, program, verify_system_checks
+from flash_keyboard import HidRom, Rom, UsbTargetNotFound, program, verify_system_checks
 from keyboard_models import identify, model
 from keyboard_customize import hid_backend
 from keyboard_transport_lock import TransportLock
@@ -19,6 +19,14 @@ from recovery_image import verify_recovery
 
 ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
 BOOTLOADER_WAIT_SECONDS = 8
+PREVIEW_QUALIFICATION = 'experimental'
+
+
+def stock_command_path(devices):
+    paths = [device['path'] for device in devices
+             if device.get('path') and (device.get('interface_number'),
+                 device.get('usage_page'), device.get('usage')) == (3, 0xff13, 1)]
+    return paths[0] if len(paths) == 1 else None
 
 
 def wait_for_bootloader(location):
@@ -28,16 +36,19 @@ def wait_for_bootloader(location):
             return Rom(0x0c45, 0x7140, location=location)
         except (UsbTargetNotFound, USBError) as error:
             if time.monotonic() >= deadline:
-                raise RuntimeError('Could not open the bootloader on the same USB port. '
-                                   'No firmware was erased.') from error
+                raise UsbTargetNotFound('Could not open the bootloader on the same USB port. '
+                                        'No firmware was erased.') from error
             time.sleep(.1)
 
 
-def load_bundle(model_id, directory):
+def load_bundle(model_id, directory, *, allow_preview=False):
     target = model(model_id)
     directory = Path(directory)
     manifest = json.loads((directory / 'release.json').read_text())
-    if manifest.get('target') != model_id or manifest.get('qualification') != 'passed':
+    qualification = manifest.get('qualification')
+    preview = (allow_preview and model_id == 's75pro' and sys.platform == 'darwin'
+               and qualification == PREVIEW_QUALIFICATION)
+    if manifest.get('target') != model_id or (qualification != 'passed' and not preview):
         raise ValueError('This model has no qualified custom firmware release yet.')
     files = {}
     for name in ('firmware.bin', 'firmware.elf', 'build.json', 'adapter-tests.json', 'system-tests.json'):
@@ -58,7 +69,9 @@ def load_bundle(model_id, directory):
     checksums = manifest.get('stock_checksums', [])
     if not checksums or any(type(value) is not int or not 0 <= value <= 65535 for value in checksums):
         raise ValueError('Firmware release has no supported stock firmware versions.')
-    return image, checksums
+    if preview and checksums != [int(target['research_firmware']['checksum'], 16)]:
+        raise ValueError('The preview requires the original S75 Pro V1.10 checksum.')
+    return image, checksums, preview
 
 
 class FirmwareInstaller:
@@ -81,7 +94,10 @@ class FirmwareInstaller:
             target = identify(hid_backend().enumerate(0x0c45, 0x800a))
             if target['id'] != 's75pro':
                 raise ValueError('Connect an AULA S75 Pro by USB to install its firmware.')
-            load_bundle(target['id'], self.bundle_root / target['id'])
+            _, _, preview = load_bundle(target['id'], self.bundle_root / target['id'], allow_preview=True)
+            if preview:
+                return dict(available=True, preview=True, model=target['name'],
+                            message='Experimental S75 Pro firmware. An interrupted first flash may leave the keyboard unusable.')
             return dict(available=True, model=target['name'], message='Ready to install custom firmware. The keyboard will restart with default custom settings.')
         except FileNotFoundError:
             return dict(available=False, model='AULA S75 Pro', message='S75 Pro firmware builds and runs in emulation. Installation awaits physical recovery and hardware validation.')
@@ -115,13 +131,21 @@ class FirmwareInstaller:
             self.data_root.mkdir(parents=True, exist_ok=True, mode=0o700)
             path = self.data_root / (receipt['attempt'] + '.json')
             with TransportLock(timeout=1):
-                devices = hid_backend().enumerate(0x0c45, 0x800a)
+                hid = hid_backend()
+                devices = hid.enumerate(0x0c45, 0x800a)
                 target = identify(devices)
                 if target['id'] != 's75pro':
                     raise ValueError('The USB keyboard is not an S75 Pro.')
-                image, stock_checksums = load_bundle('s75pro', self.bundle_root / 's75pro')
+                image, stock_checksums, preview = load_bundle('s75pro', self.bundle_root / 's75pro',
+                                                              allow_preview=True)
+                s75_names = target['usb']['product_names']
+                command_path = None
+                if sys.platform == 'darwin':
+                    command_path = stock_command_path(
+                        device for device in devices if device.get('product_string') in s75_names)
                 # No raw flashing path is exposed for other models or arbitrary files.
-                receipt.update(target=target['id'], image_sha256=hashlib.sha256(image).hexdigest(), stage='entering_bootloader')
+                receipt.update(target=target['id'], image_sha256=hashlib.sha256(image).hexdigest(),
+                               experimental=preview, stage='entering_bootloader')
                 save()
                 with closing(Rom(0x0c45, 0x800a)) as stock:
                     location = stock.location
@@ -138,10 +162,20 @@ class FirmwareInstaller:
                         receipt['bootloader_entry_report_completed'] = True
                 receipt['stage'] = 'waiting_for_bootloader'
                 save()
-                with closing(wait_for_bootloader(location)) as rom:
+                try:
+                    rom = wait_for_bootloader(location)
+                    receipt['bootloader_usb_id'] = '0c45:7140'
+                except UsbTargetNotFound:
+                    if command_path is None or stock_command_path(hid.enumerate(0x0c45, 0x800a)) != command_path:
+                        raise
+                    rom = HidRom(hid, command_path)
+                    receipt['bootloader_usb_id'] = '0c45:800a'
+                with closing(rom):
+                    identified = False
                     try:
                         receipt['bootloader_opened'] = True
                         identity = rom.identify()
+                        identified = True
                         current = rom.sum()
                         receipt.update(identity_before=identity, checksum_before=current)
                         save()
@@ -155,7 +189,7 @@ class FirmwareInstaller:
                         receipt['stage'] = 'programmed_return_requested'
                         save()
                     except Exception:
-                        if not receipt['erase_requested']:
+                        if identified and not receipt['erase_requested']:
                             try:
                                 rom.command(7)
                             except Exception:

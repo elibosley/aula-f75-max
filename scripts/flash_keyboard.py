@@ -177,8 +177,11 @@ class Rom:
     def reply(self, opcode, timeout=15000):
         data = array.array('B', bytes(64))
         count = self.backend.ctrl_transfer(self.handle, 0xa1, 1, 0x0300, 0, data, timeout)
-        raw = bytes(data[:count])
-        if count != 64 or struct.unpack_from('<II', raw) != (0x55aa00 | opcode, 0xfafafafa):
+        return self.verify_reply(opcode, bytes(data[:count]))
+
+    @staticmethod
+    def verify_reply(opcode, raw):
+        if len(raw) != 64 or struct.unpack_from('<II', raw) != (0x55aa00 | opcode, 0xfafafafa):
             raise RuntimeError(f'Invalid ROM ACK for opcode {opcode}: {raw.hex()}')
         return raw
 
@@ -210,6 +213,34 @@ class Rom:
 
     def sum(self):
         return struct.unpack_from('<H', self.command(6), 8)[0]
+
+
+class HidRom(Rom):
+    """Speak the ROM protocol through the original, unnumbered HID collection."""
+
+    def __init__(self, hid, path):
+        self.device = hid.device()
+        try:
+            self.device.open_path(path)
+        except Exception:
+            self.device.close()
+            raise
+
+    def close(self):
+        self.device.close()
+
+    def write(self, data):
+        if len(data) != 64:
+            raise ValueError('A ROM report must have exactly 64 payload bytes')
+        count = self.device.send_feature_report(b'\0' + data)
+        if count not in (64, 65):
+            raise RuntimeError(f'Short ROM write: {count}')
+
+    def reply(self, opcode):
+        raw = bytes(self.device.get_feature_report(0, 65))
+        if len(raw) == 65 and raw[0] == 0:
+            raw = raw[1:]
+        return self.verify_reply(opcode, raw)
 
 
 def program(rom, image, expected_current, record, save):
