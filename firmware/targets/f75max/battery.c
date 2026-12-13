@@ -157,6 +157,9 @@ static void recover_gauge(uint32_t now) {
 }
 #endif
 
+#ifdef F75_DEEP_SLEEP_QUALIFICATION
+__attribute__((section(".f75_power_text"), noinline))
+#endif
 void f75_battery_task(uint32_t now){
     /* Supplier 0x7e50 sets GPIOB MODE=0 and CFG1=0x82: B17 is an
      * input with its pull-up enabled. QMK leaves this pad without a pull-up;

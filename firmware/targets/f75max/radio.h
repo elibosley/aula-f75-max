@@ -14,6 +14,9 @@ void f75_radio_scroll(int8_t amount);
 void f75_radio_mouse(uint8_t buttons,int8_t wheel);
 bool f75_radio_seen(void);
 bool f75_radio_connected(void);
+#ifdef F75_DEEP_SLEEP_QUALIFICATION
+bool f75_radio_deep_idle(void);
+#endif
 bool f75_radio_busy(void);
 void f75_radio_diagnostics(uint32_t out[6]);
 

@@ -120,10 +120,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepare-only", action="store_true")
     parser.add_argument("--radio-sleep-qualification", action="store_true", help="Enable experimental stock radio idle command for physical wake qualification")
+    parser.add_argument("--deep-sleep-qualification", action="store_true",
+                        help="Include the explicitly armed F75 Max deep-sleep trial")
     parser.add_argument("--usb-only", action="store_true", help="Omit display initialization and its first-frame timer")
     parser.add_argument("--clean", action="store_true", help="Delete only this target's compiled objects before building")
     parser.add_argument("--output-dir", type=Path, default=ROOT / 'analysis/UNFLASHED')
     args = parser.parse_args()
+    if args.deep_sleep_qualification and args.usb_only:
+        parser.error("--deep-sleep-qualification requires the full F75 Max target")
     lock_path = ROOT / '.runtime/keyboard-build.lock'
     lock_path.parent.mkdir(exist_ok=True, mode=0o700)
     build_lock = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
@@ -136,8 +140,10 @@ def main():
         rules = out / 'rules.mk'
         rules.write_text(rules.read_text() + '\nOPT_DEFS += -DF75_USB_ONLY=1\n')
     rules = out / 'rules.mk'
-    if args.radio_sleep_qualification:
+    if args.radio_sleep_qualification or args.deep_sleep_qualification:
         rules.write_text(rules.read_text() + '\nOPT_DEFS += -DF75_RADIO_IDLE_SLEEP=1\n')
+    if args.deep_sleep_qualification:
+        rules.write_text(rules.read_text() + '\nSRC += deep_sleep.c\nOPT_DEFS += -DF75_DEEP_SLEEP_QUALIFICATION=1\n')
     rules.write_text(rules.read_text() + f'\nOPT_DEFS += -ffile-prefix-map={ROOT}=/f75 -fdebug-prefix-map={ROOT}=/f75\n')
     if args.prepare_only:
         print(out)
@@ -239,7 +245,8 @@ def main():
         "stock_source_sha256": STOCK_SHA,
         "target": TARGET,
         "profile": "usb_only" if args.usb_only else "full_ui",
-        "radio_sleep_qualification": args.radio_sleep_qualification,
+        "radio_sleep_qualification": args.radio_sleep_qualification or args.deep_sleep_qualification,
+        "deep_sleep_qualification": args.deep_sleep_qualification,
         "power_code_section": power_section,
         "usb_identity": "feed:f750 F75 Max WIRED TEST",
         "family_memory_assumption": "SN32 family 0x32 chip 0x05; 256 KiB flash / 32 KiB SRAM target",
