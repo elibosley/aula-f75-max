@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include QMK_KEYBOARD_H
 #include "battery.h"
+#include "f75_core.h"
 
-/* Stock 0x7c34 / 0x13278..0x1356c: read-only gauge at 7-bit address
- * 0x63, A14 clock and A15 data. Stock reads voltage at 2/3 and SOC at 4/5.
- * No gauge configuration, calibration, reset or profile writes are used. */
+/* Stock 0x7c34 / 0x13278..0x1356c: gauge at 7-bit address 0x63,
+ * A14 clock and A15 data. Voltage is at 2/3 and SOC at 4/5. */
 static uint8_t sample[4],phase,percent;
 static uint16_t measured_soc,voltage;
 static bool valid;
@@ -39,11 +39,45 @@ bool f75_battery_read_register(uint8_t reg,uint8_t *value){
     if(ok){start();ok=send(0xc7);if(ok)*value=receive();}
     stop();return ok;
 }
+
+#if F75_MODEL_ID == 0
+enum {
+    CW2017_CONFIG = 0x08,
+    CW2017_SLEEP = 0xf0,
+    CW2017_RESTART = 0x30,
+    CW2017_ACTIVE = 0x00,
+    CW2017_WAKE_DELAY_MS = 20,
+};
+static bool wake_pending;
+
+static bool write_gauge_config(uint8_t value) {
+    start();
+    bool acknowledged = send(0xc6) && send(CW2017_CONFIG) && send(value);
+    stop();
+    return acknowledged;
+}
+
+/* The F75 Max gauge starts asleep when it loses power. Only wake a gauge
+ * that reports sleep or an incomplete wake, and leave its profile alone.
+ * Stock 0x7998 also waits between the two writes. */
+static void begin_gauge_wake(uint32_t now) {
+    uint8_t config;
+    if (!f75_battery_read_register(CW2017_CONFIG, &config)) return;
+    if (config == CW2017_SLEEP) {
+        if (!write_gauge_config(CW2017_RESTART)) return;
+    } else if (config != CW2017_RESTART) {
+        return;
+    }
+    wake_pending = true;
+    next_sample = now + CW2017_WAKE_DELAY_MS;
+}
+#endif
+
 void f75_battery_task(uint32_t now){
     /* Supplier 0x7e50 sets GPIOB MODE=0 and CFG1=0x82: B17 is an
      * input with its pull-up enabled. QMK leaves this pad without a pull-up;
      * an undriven low level then falsely looks like charging. Configure only
-     * B17 before sampling. No charger/gauge configuration is changed.
+     * B17 before sampling. This does not configure the charger.
      * Supplier 0x2184 debounces active-low B17 into 0x20000059, used by the
      * Home painter for the lightning-bolt battery icon. */
     if(!charge_started)gpio_set_pin_input_high(B17);
@@ -54,6 +88,14 @@ void f75_battery_task(uint32_t now){
     if(now-charge_changed>=50u){charge_stable=charge_raw;charge_valid=true;}
     if(valid&&now-last_good>=30000u)valid=false;
     if(!phase&&(int32_t)(now-next_sample)<0)return;
+#if F75_MODEL_ID == 0
+    if (wake_pending) {
+        wake_pending = false;
+        if (!write_gauge_config(CW2017_ACTIVE)) ++failures;
+        next_sample = now + 5000u;
+        return;
+    }
+#endif
     if(!f75_battery_read_register(2+phase,&sample[phase])){
         ++failures;phase=0;next_sample=now+5000u;return;
     }
@@ -62,7 +104,13 @@ void f75_battery_task(uint32_t now){
     unsigned raw_voltage=((unsigned)sample[0]<<8)|sample[1];
     unsigned raw_soc=((unsigned)sample[2]<<8)|sample[3];
     unsigned mv=raw_voltage*5u/16u;
-    if(mv<2800u||mv>4500u||raw_soc>25600u){++failures;return;}
+    if (mv < 2800u || mv > 4500u || raw_soc > 25600u) {
+        ++failures;
+#if F75_MODEL_ID == 0
+        begin_gauge_wake(now);
+#endif
+        return;
+    }
     /* Preserve the supplier's conversion at 0x7bc2: raw SOC * 100 / 24576. */
     unsigned value=raw_soc*100u/24576u;
     percent=value>100u?100u:value;measured_soc=raw_soc;voltage=mv;last_good=now;valid=true;++successes;

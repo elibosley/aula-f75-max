@@ -2,7 +2,7 @@
 """Gauge framing, failure handling and Home labels in the linked ARM image."""
 import argparse,os,json,struct,hashlib
 from pathlib import Path
-from unicorn import UC_HOOK_MEM_READ
+from unicorn import UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('image',type=Path);parser.add_argument('--output',type=Path,required=True)
 args=parser.parse_args()
@@ -42,9 +42,102 @@ fw.call('f75_battery_task',40000);assert fw.call('f75_battery_percent',SCRATCH)=
 fw.byte(SCRATCH,0xa5);assert fw.call('f75_battery_raw_soc',SCRATCH)==0 and fw.byte(SCRATCH)==0xa5
 for values in [(0,0,0x30,0),(0x32,0,0xff,0xff)]:
  fw=Candidate();registers=dict(zip(range(2,6),values));fw.callback('f75_battery_read_register',gauge)
+ registers[8]=0
  for t in range(1000,1004):fw.call('f75_battery_task',t)
  assert fw.call('f75_battery_percent',SCRATCH)==0
 results['coherent_percent_voltage_invalid_and_stale']=True
+
+
+def wake_fixture(config, acknowledgments):
+    firmware = Candidate()
+    registers = {2: 0, 3: 0, 4: 0, 5: 0, 8: config}
+    reads = []
+    clock_bits = []
+    replies = iter(acknowledgments)
+
+    def read_register(args):
+        register, out, *_ = args
+        reads.append(register)
+        if registers[register] is None:
+            return 0
+        firmware.byte(out, registers[register])
+        return 1
+
+    def read_data(cpu, access, address, size, value, user):
+        if address == GPIO[0]:
+            bit = next(replies)
+            firmware.word(address, (firmware.word(address) & ~(1 << 15)) | (bit << 15))
+
+    def clock_rise(cpu, access, address, size, value, user):
+        if value & (1 << 14):
+            clock_bits.append(int(not firmware.word(GPIO[0] + 4) & (1 << 15)))
+
+    firmware.callback('f75_battery_read_register', read_register)
+    firmware.cpu.hook_add(UC_HOOK_MEM_READ, read_data, begin=GPIO[0], end=GPIO[0])
+    firmware.cpu.hook_add(UC_HOOK_MEM_WRITE, clock_rise, begin=GPIO[0]+0x24, end=GPIO[0]+0x24)
+    return firmware, registers, reads, clock_bits
+
+
+def written_bytes(clock_bits):
+    assert len(clock_bits) == 29
+    return [sum(bit << (7 - i) for i, bit in enumerate(clock_bits[start:start+8]))
+            for start in (1, 10, 19)]
+
+
+f75max = 's75pro' not in json.loads(IMAGE.with_suffix('.json').read_text())['target']
+if f75max:
+    for config in (0xf0, 0x30):
+        firmware, registers, reads, clock_bits = wake_fixture(config, [0] * 6)
+        for timestamp in range(1000, 1004):
+            firmware.call('f75_battery_task', timestamp)
+        assert reads == [2, 3, 4, 5, 8]
+        if config == 0xf0:
+            assert written_bytes(clock_bits) == [0xc6, 0x08, 0x30]
+        else:
+            assert not clock_bits
+        clock_bits.clear()
+        firmware.call('f75_battery_task', 1022)
+        assert not clock_bits
+        firmware.call('f75_battery_task', 1023)
+        assert written_bytes(clock_bits) == [0xc6, 0x08, 0x00]
+        assert firmware.call('f75_battery_percent', SCRATCH) == 0
+        registers.update({2: 0x32, 4: 0x30, 8: 0})
+        for timestamp in range(6023, 6027):
+            firmware.call('f75_battery_task', timestamp)
+        assert firmware.call('f75_battery_percent', SCRATCH) == 1
+        assert firmware.byte(SCRATCH) == 50
+    for config in (0, 0xff, None):
+        firmware, _, reads, clock_bits = wake_fixture(config, [])
+        for timestamp in range(1000, 1004):
+            firmware.call('f75_battery_task', timestamp)
+        assert reads == [2, 3, 4, 5, 8] and not clock_bits
+    firmware, _, _, clock_bits = wake_fixture(0xf0, [1])
+    for timestamp in range(1000, 1004):
+        firmware.call('f75_battery_task', timestamp)
+    assert len(clock_bits) == 11  # first byte NACK, then STOP
+    firmware.call('f75_battery_task', 1023)
+    assert len(clock_bits) == 11  # no second write after a NACK
+    firmware, _, reads, clock_bits = wake_fixture(0x30, [1, 0, 0, 0])
+    for timestamp in range(1000, 1004):
+        firmware.call('f75_battery_task', timestamp)
+    firmware.call('f75_battery_task', 1023)
+    assert len(clock_bits) == 11
+    firmware.call('f75_battery_task', 6022)
+    assert reads == [2, 3, 4, 5, 8]
+    for timestamp in range(6023, 6027):
+        firmware.call('f75_battery_task', timestamp)
+    assert reads == [2, 3, 4, 5, 8] * 2
+    clock_bits.clear()
+    firmware.call('f75_battery_task', 6046)
+    assert written_bytes(clock_bits) == [0xc6, 0x08, 0x00]
+    results['cw2017_wake_and_retry'] = True
+else:
+    firmware, _, reads, clock_bits = wake_fixture(0xf0, [])
+    for timestamp in range(1000, 1004):
+        firmware.call('f75_battery_task', timestamp)
+    assert reads == [2, 3, 4, 5] and not clock_bits
+    results['no_gauge_wake_on_s75pro'] = True
+
 fw=Candidate();fw.initialize_app();fw.byte(SYMBOLS['active_slot'],1)
 fw.callback('f75_radio_connected',lambda args:1)
 fw.callback('f75_battery_task',lambda args:0)
