@@ -43,33 +43,117 @@ bool f75_battery_read_register(uint8_t reg,uint8_t *value){
 #if F75_MODEL_ID == 0
 enum {
     CW2017_CONFIG = 0x08,
+    CW2017_SOC_ALERT = 0x0b,
+    CW2017_PROFILE_START = 0x10,
+    CW2017_PROFILE_UPDATED = 0x80,
     CW2017_SLEEP = 0xf0,
     CW2017_RESTART = 0x30,
     CW2017_ACTIVE = 0x00,
     CW2017_WAKE_DELAY_MS = 20,
 };
-static bool wake_pending;
 
-static bool write_gauge_config(uint8_t value) {
+/* Stock AULA F75 Max application a7d45875, initialized RAM at 0x20000224.
+ * The factory routine at 0x79ee installs this profile when the gauge loses it. */
+static const uint8_t factory_gauge_profile[] = {
+    0x32, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x9e, 0xbb,
+    0xca, 0xae, 0xa2, 0xaa, 0xbd, 0x9e, 0x93, 0xff, 0xff, 0xff,
+    0xff, 0xbc, 0x83, 0x57, 0x4b, 0x43, 0x37, 0xc0, 0x90, 0xd0,
+    0xd4, 0xc3, 0xbc, 0xb8, 0xb3, 0xb0, 0xa9, 0xa6, 0xab, 0xb7,
+    0xa3, 0x8c, 0x83, 0x78, 0x6c, 0x65, 0x5d, 0x56, 0x5c, 0x6b,
+    0x81, 0x8d, 0x9e, 0x4d, 0x54, 0x69, 0x00, 0x00, 0x90, 0x02,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x64, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xa2,
+};
+
+static enum {
+    GAUGE_RECOVERY_IDLE,
+    GAUGE_CHECK_PROFILE,
+    GAUGE_WRITE_PROFILE,
+    GAUGE_MARK_PROFILE,
+    GAUGE_CLEAR_SLEEP,
+    GAUGE_START_MEASURING,
+} recovery_step;
+static uint8_t profile_offset;
+static bool profile_matches;
+
+static bool write_gauge_register(uint8_t reg, uint8_t value) {
     start();
-    bool acknowledged = send(0xc6) && send(CW2017_CONFIG) && send(value);
+    bool acknowledged = send(0xc6) && send(reg) && send(value);
     stop();
     return acknowledged;
 }
 
-/* The F75 Max gauge starts asleep when it loses power. Only wake a gauge
- * that reports sleep or an incomplete wake, and leave its profile alone.
- * Stock 0x7998 also waits between the two writes. */
-static void begin_gauge_wake(uint32_t now) {
-    uint8_t config;
-    if (!f75_battery_read_register(CW2017_CONFIG, &config)) return;
-    if (config == CW2017_SLEEP) {
-        if (!write_gauge_config(CW2017_RESTART)) return;
-    } else if (config != CW2017_RESTART) {
-        return;
+static void begin_gauge_recovery(uint32_t now) {
+    uint8_t config, alert;
+    if (!f75_battery_read_register(CW2017_CONFIG, &config) ||
+        (config != CW2017_SLEEP && config != CW2017_RESTART && config != CW2017_ACTIVE) ||
+        !f75_battery_read_register(CW2017_SOC_ALERT, &alert)) return;
+
+    if (!(alert & CW2017_PROFILE_UPDATED)) {
+        profile_offset = 0;
+        profile_matches = true;
+        recovery_step = GAUGE_CHECK_PROFILE;
+        next_sample = now;
+    } else if (config == CW2017_SLEEP) {
+        recovery_step = GAUGE_CLEAR_SLEEP;
+        next_sample = now;
+    } else if (config == CW2017_RESTART) {
+        recovery_step = GAUGE_START_MEASURING;
+        next_sample = now + CW2017_WAKE_DELAY_MS;
     }
-    wake_pending = true;
-    next_sample = now + CW2017_WAKE_DELAY_MS;
+}
+
+/* Check one profile byte per main-loop pass so recovery can run while typing.
+ * Preserve an existing profile and resume a partially restored factory one. */
+static void recover_gauge(uint32_t now) {
+    uint8_t value;
+    uint8_t reg = CW2017_PROFILE_START + profile_offset;
+    switch (recovery_step) {
+        case GAUGE_CHECK_PROFILE:
+            if (!f75_battery_read_register(reg, &value)) break;
+            if (value != factory_gauge_profile[profile_offset]) {
+                if (value != 0) break;
+                profile_matches = false;
+            }
+            if (++profile_offset == sizeof(factory_gauge_profile)) {
+                if (!write_gauge_register(CW2017_CONFIG, CW2017_SLEEP)) break;
+                profile_offset = 0;
+                recovery_step = profile_matches ? GAUGE_MARK_PROFILE : GAUGE_WRITE_PROFILE;
+                next_sample = now + CW2017_WAKE_DELAY_MS;
+            }
+            return;
+        case GAUGE_WRITE_PROFILE:
+            if (!f75_battery_read_register(reg, &value)) break;
+            if (value != factory_gauge_profile[profile_offset]) {
+                if (!write_gauge_register(reg, factory_gauge_profile[profile_offset]) ||
+                    !f75_battery_read_register(reg, &value) ||
+                    value != factory_gauge_profile[profile_offset]) break;
+            }
+            if (++profile_offset == sizeof(factory_gauge_profile)) recovery_step = GAUGE_MARK_PROFILE;
+            return;
+        case GAUGE_MARK_PROFILE:
+            if (!f75_battery_read_register(CW2017_SOC_ALERT, &value) ||
+                !write_gauge_register(CW2017_SOC_ALERT, value | CW2017_PROFILE_UPDATED) ||
+                !f75_battery_read_register(CW2017_SOC_ALERT, &value) ||
+                !(value & CW2017_PROFILE_UPDATED)) break;
+            recovery_step = GAUGE_CLEAR_SLEEP;
+            return;
+        case GAUGE_CLEAR_SLEEP:
+            if (!write_gauge_register(CW2017_CONFIG, CW2017_RESTART)) break;
+            recovery_step = GAUGE_START_MEASURING;
+            next_sample = now + CW2017_WAKE_DELAY_MS;
+            return;
+        case GAUGE_START_MEASURING:
+            if (!write_gauge_register(CW2017_CONFIG, CW2017_ACTIVE)) break;
+            recovery_step = GAUGE_RECOVERY_IDLE;
+            next_sample = now + 5000u;
+            return;
+        case GAUGE_RECOVERY_IDLE:
+            return;
+    }
+    ++failures;
+    recovery_step = GAUGE_RECOVERY_IDLE;
+    next_sample = now + 5000u;
 }
 #endif
 
@@ -89,10 +173,8 @@ void f75_battery_task(uint32_t now){
     if(valid&&now-last_good>=30000u)valid=false;
     if(!phase&&(int32_t)(now-next_sample)<0)return;
 #if F75_MODEL_ID == 0
-    if (wake_pending) {
-        wake_pending = false;
-        if (!write_gauge_config(CW2017_ACTIVE)) ++failures;
-        next_sample = now + 5000u;
+    if (recovery_step != GAUGE_RECOVERY_IDLE) {
+        recover_gauge(now);
         return;
     }
 #endif
@@ -107,7 +189,7 @@ void f75_battery_task(uint32_t now){
     if (mv < 2800u || mv > 4500u || raw_soc > 25600u) {
         ++failures;
 #if F75_MODEL_ID == 0
-        begin_gauge_wake(now);
+        begin_gauge_recovery(now);
 #endif
         return;
     }

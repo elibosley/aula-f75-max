@@ -42,15 +42,16 @@ fw.call('f75_battery_task',40000);assert fw.call('f75_battery_percent',SCRATCH)=
 fw.byte(SCRATCH,0xa5);assert fw.call('f75_battery_raw_soc',SCRATCH)==0 and fw.byte(SCRATCH)==0xa5
 for values in [(0,0,0x30,0),(0x32,0,0xff,0xff)]:
  fw=Candidate();registers=dict(zip(range(2,6),values));fw.callback('f75_battery_read_register',gauge)
- registers[8]=0
+ registers.update({8: 0, 0x0b: 0x80})
  for t in range(1000,1004):fw.call('f75_battery_task',t)
  assert fw.call('f75_battery_percent',SCRATCH)==0
 results['coherent_percent_voltage_invalid_and_stale']=True
 
 
-def wake_fixture(config, acknowledgments):
+def wake_fixture(config, acknowledgments, alert=0x80):
     firmware = Candidate()
-    registers = {2: 0, 3: 0, 4: 0, 5: 0, 8: config}
+    registers = {2: 0, 3: 0, 4: 0, 5: 0, 8: config, 0x0b: alert}
+    registers.update(dict.fromkeys(range(0x10, 0x60), 0))
     reads = []
     clock_bits = []
     replies = iter(acknowledgments)
@@ -67,6 +68,9 @@ def wake_fixture(config, acknowledgments):
         if address == GPIO[0]:
             bit = next(replies)
             firmware.word(address, (firmware.word(address) & ~(1 << 15)) | (bit << 15))
+            if not bit and len(clock_bits) == 28:
+                _, register, written = written_bytes(clock_bits + [0])
+                registers[register] = written
 
     def clock_rise(cpu, access, address, size, value, user):
         if value & (1 << 14):
@@ -90,30 +94,32 @@ if f75max:
         firmware, registers, reads, clock_bits = wake_fixture(config, [0] * 6)
         for timestamp in range(1000, 1004):
             firmware.call('f75_battery_task', timestamp)
-        assert reads == [2, 3, 4, 5, 8]
+        assert reads == [2, 3, 4, 5, 8, 0x0b] and not clock_bits
+        restart_time = 1023
         if config == 0xf0:
+            firmware.call('f75_battery_task', 1004)
             assert written_bytes(clock_bits) == [0xc6, 0x08, 0x30]
-        else:
-            assert not clock_bits
+            restart_time = 1024
         clock_bits.clear()
-        firmware.call('f75_battery_task', 1022)
+        firmware.call('f75_battery_task', restart_time - 1)
         assert not clock_bits
-        firmware.call('f75_battery_task', 1023)
+        firmware.call('f75_battery_task', restart_time)
         assert written_bytes(clock_bits) == [0xc6, 0x08, 0x00]
         assert firmware.call('f75_battery_percent', SCRATCH) == 0
         registers.update({2: 0x32, 4: 0x30, 8: 0})
-        for timestamp in range(6023, 6027):
+        for timestamp in range(restart_time + 5000, restart_time + 5004):
             firmware.call('f75_battery_task', timestamp)
         assert firmware.call('f75_battery_percent', SCRATCH) == 1
         assert firmware.byte(SCRATCH) == 50
-    for config in (0, 0xff, None):
+    for config, expected_reads in ((0, [8, 0x0b]), (0xff, [8]), (None, [8])):
         firmware, _, reads, clock_bits = wake_fixture(config, [])
         for timestamp in range(1000, 1004):
             firmware.call('f75_battery_task', timestamp)
-        assert reads == [2, 3, 4, 5, 8] and not clock_bits
+        assert reads == [2, 3, 4, 5] + expected_reads and not clock_bits
     firmware, _, _, clock_bits = wake_fixture(0xf0, [1])
     for timestamp in range(1000, 1004):
         firmware.call('f75_battery_task', timestamp)
+    firmware.call('f75_battery_task', 1004)
     assert len(clock_bits) == 11  # first byte NACK, then STOP
     firmware.call('f75_battery_task', 1023)
     assert len(clock_bits) == 11  # no second write after a NACK
@@ -123,14 +129,44 @@ if f75max:
     firmware.call('f75_battery_task', 1023)
     assert len(clock_bits) == 11
     firmware.call('f75_battery_task', 6022)
-    assert reads == [2, 3, 4, 5, 8]
+    assert reads == [2, 3, 4, 5, 8, 0x0b]
     for timestamp in range(6023, 6027):
         firmware.call('f75_battery_task', timestamp)
-    assert reads == [2, 3, 4, 5, 8] * 2
+    assert reads == [2, 3, 4, 5, 8, 0x0b] * 2
     clock_bits.clear()
     firmware.call('f75_battery_task', 6046)
     assert written_bytes(clock_bits) == [0xc6, 0x08, 0x00]
     results['cw2017_wake_and_retry'] = True
+
+    for config in (0x00, 0xf0):
+        firmware, registers, _, clock_bits = wake_fixture(config, [0] * 300, alert=0x14)
+        if config == 0x00:
+            registers.update({2: 0x34, 3: 0x80, 4: 0xfe, 5: 0xe8})
+        registers[0x10] = 0x32  # interrupted restoration can resume
+        writes = []
+        for timestamp in range(1000, 1400):
+            clock_bits.clear()
+            firmware.call('f75_battery_task', timestamp)
+            if clock_bits:
+                writes.append(written_bytes(clock_bits))
+        assert writes[0] == [0xc6, 0x08, 0xf0]
+        assert writes[-3:] == [[0xc6, 0x0b, 0x94], [0xc6, 0x08, 0x30], [0xc6, 0x08, 0x00]]
+        assert all(address == 0xc6 and 0x11 <= register < 0x60 for address, register, _ in writes[1:-3])
+        profile = bytes(registers[reg] for reg in range(0x10, 0x60))
+        assert hashlib.sha256(profile).hexdigest() == '5a38b6b6d84b74294e10a10409607f6fbe7e5e53aa471a86d61152b4ce1e360b'
+        assert firmware.call('f75_battery_percent', SCRATCH) == 0
+        registers.update({2: 0x32, 3: 0, 4: 0x30, 5: 0})
+        for timestamp in range(7000, 7004):
+            firmware.call('f75_battery_task', timestamp)
+        assert firmware.call('f75_battery_percent', SCRATCH) == 1
+        assert firmware.byte(SCRATCH) == 50
+
+    firmware, registers, reads, clock_bits = wake_fixture(0xf0, [], alert=0)
+    registers[0x5f] = 0x81  # an existing different profile must be preserved
+    for timestamp in range(1000, 1100):
+        firmware.call('f75_battery_task', timestamp)
+    assert 0x5f in reads and not clock_bits
+    results['cw2017_factory_profile_recovery'] = True
 else:
     firmware, _, reads, clock_bits = wake_fixture(0xf0, [])
     for timestamp in range(1000, 1004):

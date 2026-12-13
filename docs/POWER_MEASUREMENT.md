@@ -225,8 +225,9 @@ and radio-current measurements remain separate gates.
 Studio's Battery page and the keyboard header support zero, one, or two decimal
 places. A decimal is finer display resolution, not a capacity or runtime
 measurement. The F75 Max firmware wakes its CW2017 gauge if an invalid sample
-coincides with the gauge's sleep or restart state. It then waits for a fresh
-sample before reporting a percentage.
+coincides with the gauge's sleep or restart state. If a gauge reset clears the
+profile, the firmware can restore and verify the AULA factory profile before
+starting the gauge. It waits for a fresh sample before reporting a percentage.
 
 By default, the estimate retains the supplier reference of 24576 raw SOC counts
 at 100%. After fully charging, unplug USB, refresh Battery, confirm that the
