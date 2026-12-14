@@ -1182,6 +1182,9 @@ void housekeeping_task_user(void) {
     bool allow_trial = on_battery && active_slot >= 1 && active_slot <= 3 &&
         f75_radio_connected() && f75_matrix_ready && f75_rgb_clock_active() &&
         !diagnostic_rgb_off && !diagnostic_rgb_blank;
+#ifdef F75_DEEP_SLEEP_AUTOMATIC
+    allow_trial = allow_trial && screen_budget.stage == F75_SLEEP;
+#endif
     deep_trial = f75_deep_sleep_ready(now, state.last_activity, external_power, allow_trial);
 #endif
     bool idle_radio=(deep_trial||screen_budget.stage==F75_SLEEP)&&state.pairing==F75_PAIR_IDLE&&

@@ -72,22 +72,26 @@ static DEEP_CODE void start_rtc(uint32_t reload, bool interrupt) {
     SN_RTC->CTRL = 1;
 }
 
+static DEEP_CODE bool start_clock_check(uint32_t now) {
+    /* Reserve one record and reuse it until reboot. */
+    if (!trial) trial = chCoreAllocFromBase(sizeof(*trial), _Alignof(struct deep_trial), 0);
+    if (!trial) return false;
+    *trial = (struct deep_trial){.armed_at = now};
+    if (claim_rtc()) {
+        start_rtc(16000, false);
+        trial->state = DEEP_TEST_CLOCK;
+    } else {
+        trial->state = DEEP_TEST_CLOCK_ERROR;
+    }
+    return true;
+}
+
 DEEP_CODE void f75_deep_sleep_command(uint8_t operation, bool usb_present, uint32_t now, uint32_t out[6]) {
     if (operation == 1 && usb_present &&
         (!trial || trial->state == DEEP_TEST_DISARMED || trial->state >= DEEP_TEST_WOKE)) {
-        /* This QMK profile has a core allocator but no general-purpose heap.
-         * Reserve the trial record on first arm and reuse it until reboot. */
-        if (!trial) trial = chCoreAllocFromBase(sizeof(*trial), _Alignof(struct deep_trial), 0);
-        if (!trial) {
+        if (!start_clock_check(now)) {
             out[0] = DEEP_TEST_WAKE_UNCERTAIN;
             return;
-        }
-        *trial = (struct deep_trial){.armed_at = now};
-        if (claim_rtc()) {
-            start_rtc(16000, false);
-            trial->state = DEEP_TEST_CLOCK;
-        } else {
-            trial->state = DEEP_TEST_CLOCK_ERROR;
         }
     } else if (operation == 2 && trial) {
         release_rtc();
@@ -103,6 +107,9 @@ DEEP_CODE void f75_deep_sleep_command(uint8_t operation, bool usb_present, uint3
 }
 
 DEEP_CODE bool f75_deep_sleep_ready(uint32_t now, uint32_t last_input, bool usb_present, bool allowed) {
+#ifdef F75_DEEP_SLEEP_AUTOMATIC
+    if (!trial && allowed && !usb_present && !start_clock_check(now)) return false;
+#endif
     if (!trial) return false;
     if (trial->state == DEEP_TEST_CLOCK) {
         uint32_t elapsed = now - trial->armed_at;
@@ -115,11 +122,15 @@ DEEP_CODE bool f75_deep_sleep_ready(uint32_t now, uint32_t last_input, bool usb_
             trial->state = DEEP_TEST_ARMED;
         }
     }
+#ifdef F75_DEEP_SLEEP_AUTOMATIC
+    if (trial->state < DEEP_TEST_ARMED || trial->state > DEEP_TEST_CABLE) return false;
+#else
     if (trial->state != DEEP_TEST_ARMED && trial->state != DEEP_TEST_RUNNING) return false;
     if (now - trial->armed_at >= 90000) {
         trial->state = DEEP_TEST_EXPIRED;
         return false;
     }
+#endif
     if (usb_present) {
         if (trial->usb_absent && trial->visits) trial->state = DEEP_TEST_CABLE;
         trial->usb_absent = false;

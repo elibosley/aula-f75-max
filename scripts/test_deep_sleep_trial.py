@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the explicitly armed trial in the linked F75 Max firmware."""
+"""Exercise deep sleep in the linked F75 Max firmware."""
 
 import argparse
 import hashlib
@@ -12,7 +12,7 @@ from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import UC_ARM_REG_PC
 
 
-def run(image):
+def run(image, automatic=False):
     os.environ['F75_IMAGE'] = str(image.resolve())
     from test_keyboard_image import Candidate, GPIO, SCRATCH, SYMBOLS
 
@@ -77,6 +77,50 @@ def run(image):
         assert ready(fw, 2000, usb=True) == 0
         assert command(fw)[4] == 16000
 
+    if automatic:
+        fw, waits = trial()
+        assert not ready(fw, 1000, usb=True) and command(fw)[0] == 0
+        assert not ready(fw, 2000, allowed=False) and command(fw)[0] == 0
+        # The normal power-policy gate starts calibration without a USB arm.
+        assert not ready(fw, 603000, last_input=3000) and command(fw)[0] == 1
+        fw.word(rtc+12, 1)
+        assert not ready(fw, 603500) and command(fw)[4] == 32000
+        assert not ready(fw, 606500, allowed=False)
+        # More than 90 seconds after calibration, the feature remains armed.
+        assert ready(fw, 703000)
+        fw.now = 703000
+        assert not fw.call('f75_deep_sleep_cycle', 703000, False) and not waits
+        assert not fw.call('f75_deep_sleep_cycle', 703000, True)
+        assert waits == [1] and command(fw)[:4] == (3, 1, 1, 1)
+        assert not ready(fw, 703670, usb=True) and command(fw)[0] == 5
+        assert not ready(fw, 705000)
+        assert ready(fw, 708000)
+        assert command(fw, 2)[0] == 0 and not ready(fw, 800000)
+
+        fw, waits = trial('key')
+        assert not ready(fw, 603000)
+        assert not ready(fw, 605101) and command(fw)[0] == 7
+        assert not ready(fw, 606000) and not waits
+        assert command(fw, 1, usb=True, now=607000)[0] == 1
+        fw.word(rtc+12, 1)
+        assert not ready(fw, 607500, usb=True)
+        assert not ready(fw, 608000)
+        fw.now = 611000
+        assert ready(fw, 611000)
+        assert fw.call('f75_deep_sleep_cycle', 611000, True)
+        assert command(fw)[:4] == (4, 1, 2, 2)
+        assert not ready(fw, 611900, allowed=False, last_input=611000)
+        assert ready(fw, 1212000, last_input=611000)
+        return {
+            'status': 'passed',
+            'candidate_sha256': hashlib.sha256(image.read_bytes()).hexdigest(),
+            'automatic_start_and_rtc_failure_fallback': True,
+            'profile_admission_and_reentry': True,
+            'usb_and_uncertain_radio_block_entry': True,
+            'usb_cancel_and_rearm': True,
+            'hardware_measured': False,
+        }
+
     f, waits = trial()
     assert command(f, 1, usb=False)[0] == 0 and not waits
     assert command(f, 1)[0] == 1
@@ -136,7 +180,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('image', type=Path)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--automatic', action='store_true')
     args = parser.parse_args()
-    rendered = json.dumps(run(args.image), indent=2)
+    rendered = json.dumps(run(args.image, args.automatic), indent=2)
     args.output.write_text(rendered + '\n')
     print(rendered)
