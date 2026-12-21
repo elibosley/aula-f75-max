@@ -1200,7 +1200,8 @@ void housekeeping_task_user(void) {
         if (panel_ready) f75_panel_backlight(false);
         screen_dark = true;
         frame_pending = false;
-        if (idle_radio && f75_deep_sleep_cycle(now, f75_radio_deep_idle())) {
+        uint32_t focus_remaining_ms = focus.running ? focus.remaining_ms : 0;
+        if (idle_radio && f75_deep_sleep_cycle(now, f75_radio_deep_idle(), focus_remaining_ms)) {
             f75_activity(&state, timer_read32());
             f75_radio_idle(false, timer_read32());
         }

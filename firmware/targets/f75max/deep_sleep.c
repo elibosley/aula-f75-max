@@ -230,21 +230,34 @@ static DEEP_CODE uint32_t deep_sleep_once(uint32_t reload, uint32_t *elapsed_tic
     return reason;
 }
 
-DEEP_CODE bool f75_deep_sleep_cycle(uint32_t now, bool radio_idle) {
+DEEP_CODE bool f75_deep_sleep_cycle(uint32_t now, bool radio_idle, uint32_t focus_remaining_ms) {
     if (!trial || !trial->rtc_hz || !radio_idle || (int32_t)(now - trial->resume_at) < 0) return false;
     trial->state = DEEP_TEST_RUNNING;
     f75_rgb_suspend(true);
     timer_save();
+#ifdef F75_DEEP_SLEEP_AUTOMATIC
+    /* Account for elapsed time before the 20-bit RTC reload wraps. A running
+     * focus timer can request an earlier wake so its alert fires on time. */
+    uint32_t reload = 0xfffffu;
+    if (focus_remaining_ms && focus_remaining_ms < reload * 1000u / trial->rtc_hz)
+        reload = (focus_remaining_ms * trial->rtc_hz + 999u) / 1000u;
+#else
+    (void)focus_remaining_ms;
+    uint32_t reload = trial->rtc_hz / 2u;
+#endif
     uint32_t ticks = 0;
     __disable_irq();
-    trial->last_wake = deep_sleep_once(trial->rtc_hz / 2u, &ticks);
+    trial->last_wake = deep_sleep_once(reload, &ticks);
     __enable_irq();
     uint32_t elapsed = ticks * 1000u + trial->fractional_ticks;
     trial->saved_timer_ms += elapsed / trial->rtc_hz;
     trial->fractional_ticks = elapsed % trial->rtc_hz;
     timer_restore();
     f75_rgb_suspend(false);
-    trial->resume_at = timer_read32() + 160u;
+    trial->resume_at = timer_read32();
+#ifndef F75_DEEP_SLEEP_AUTOMATIC
+    trial->resume_at += 160u; /* The cable-wake trial gives USB time to enumerate. */
+#endif
     trial->wake_sources |= trial->last_wake;
     if (trial->last_wake & ~WAKE_RTC) trial->state = DEEP_TEST_WOKE;
     else if (!trial->last_wake) trial->state = DEEP_TEST_WAKE_UNCERTAIN;

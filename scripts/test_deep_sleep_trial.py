@@ -28,7 +28,7 @@ def run(image, automatic=False):
     begin = SYMBOLS['deep_sleep_once']
     stop = min(address for address in SYMBOLS.values() if address > begin)
 
-    def trial(reason='rtc'):
+    def trial(reason='rtc', *, expected_reload=None):
         fw = Candidate()
         fw.word(GPIO[1], 1 << 6)  # BT selected, UART idle high
         fw.word(GPIO[0], 0xc)  # knob phases released
@@ -48,6 +48,8 @@ def run(image, automatic=False):
             if bytes(cpu.mem_read(address, size)) != b'\x30\xbf':
                 return
             assert fw.word(pmu) == 2
+            if expected_reload is not None:
+                assert fw.word(rtc+20) == expected_reload
             assert fw.word(GPIO[0]+4) & 0xf0 == 0xf0
             assert fw.word(GPIO[2]+4) & 0x43ff == 0x43ff
             assert [fw.word(GPIO[p]+0x18) for p in (0, 1, 3)] == [0xc040c, 0x8c044, 0x80000]
@@ -78,7 +80,7 @@ def run(image, automatic=False):
         assert command(fw)[4] == 16000
 
     if automatic:
-        fw, waits = trial()
+        fw, waits = trial(expected_reload=0xfffff)
         assert not ready(fw, 1000, usb=True) and command(fw)[0] == 0
         assert not ready(fw, 2000, allowed=False) and command(fw)[0] == 0
         # The normal power-policy gate starts calibration without a USB arm.
@@ -89,13 +91,24 @@ def run(image, automatic=False):
         # More than 90 seconds after calibration, the feature remains armed.
         assert ready(fw, 703000)
         fw.now = 703000
-        assert not fw.call('f75_deep_sleep_cycle', 703000, False) and not waits
-        assert not fw.call('f75_deep_sleep_cycle', 703000, True)
+        assert not fw.call('f75_deep_sleep_cycle', 703000, False, 0) and not waits
+        assert not fw.call('f75_deep_sleep_cycle', 703000, True, 0)
         assert waits == [1] and command(fw)[:4] == (3, 1, 1, 1)
-        assert not ready(fw, 703670, usb=True) and command(fw)[0] == 5
-        assert not ready(fw, 705000)
-        assert ready(fw, 708000)
+        assert fw.now == 735767
+        assert not fw.call('f75_deep_sleep_cycle', fw.now, True, 0)
+        assert waits == [1, 1] and fw.now == 768535
+        assert not ready(fw, 768540, usb=True) and command(fw)[0] == 5
+        assert not ready(fw, 769000)
+        assert ready(fw, 772000)
         assert command(fw, 2)[0] == 0 and not ready(fw, 800000)
+
+        fw, waits = trial(expected_reload=40000)
+        calibrate(fw)
+        assert not ready(fw, 3000)
+        fw.now = 6000
+        assert ready(fw, fw.now)
+        assert not fw.call('f75_deep_sleep_cycle', fw.now, True, 2500)
+        assert waits == [1] and fw.now == 8500
 
         fw, waits = trial('key')
         assert not ready(fw, 603000)
@@ -107,7 +120,7 @@ def run(image, automatic=False):
         assert not ready(fw, 608000)
         fw.now = 611000
         assert ready(fw, 611000)
-        assert fw.call('f75_deep_sleep_cycle', 611000, True)
+        assert fw.call('f75_deep_sleep_cycle', 611000, True, 0)
         assert command(fw)[:4] == (4, 1, 2, 2)
         assert not ready(fw, 611900, allowed=False, last_input=611000)
         assert ready(fw, 1212000, last_input=611000)
@@ -116,6 +129,8 @@ def run(image, automatic=False):
             'candidate_sha256': hashlib.sha256(image.read_bytes()).hexdigest(),
             'automatic_start_and_rtc_failure_fallback': True,
             'profile_admission_and_reentry': True,
+            'rtc_wakes_at_counter_limit_without_usb_check_delay': True,
+            'focus_deadline_can_wake_early': True,
             'usb_and_uncertain_radio_block_entry': True,
             'usb_cancel_and_rearm': True,
             'hardware_measured': False,
@@ -138,10 +153,10 @@ def run(image, automatic=False):
         assert not ready(fw, 5010, allowed=False)
         assert not ready(fw, 5010, last_input=4500)
         assert ready(fw, 5010)
-        assert not fw.call('f75_deep_sleep_cycle', 5010, False)
+        assert not fw.call('f75_deep_sleep_cycle', 5010, False, 0)
         assert not waits
         fw.now = 5010
-        finished = fw.call('f75_deep_sleep_cycle', 5010, True)
+        finished = fw.call('f75_deep_sleep_cycle', 5010, True, 0)
         mode, visits, wake, sources, hz, saved_ms = command(fw)
         assert visits == 1 and wake == sources == mask and waits == [mask]
         assert fw.word(pmu) == 0 and fw.word(rtc) == 0
@@ -149,7 +164,7 @@ def run(image, automatic=False):
         assert not fw.word(GPIO[0]+4) & 0xf0 and not fw.word(GPIO[2]+4) & 0x43ff
         if name == 'rtc':
             assert not finished and mode == 3 and saved_ms == 5510
-            assert not fw.call('f75_deep_sleep_cycle', 5511, True) and len(waits) == 1
+            assert not fw.call('f75_deep_sleep_cycle', 5511, True, 0) and len(waits) == 1
             assert not ready(fw, 5530, usb=True) and command(fw)[0] == 5
         else:
             assert finished and mode == 4 and saved_ms == 5260
@@ -159,7 +174,7 @@ def run(image, automatic=False):
     calibrate(fw)
     assert not ready(fw, 2010) and ready(fw, 5010)
     fw.word(GPIO[1], (1 << 6) | (1 << 14))  # key closes before WFI
-    assert fw.call('f75_deep_sleep_cycle', 5010, True) and not waits
+    assert fw.call('f75_deep_sleep_cycle', 5010, True, 0) and not waits
     assert command(fw)[2] == 2
     assert fw.word(pmu) == 0
     return {
