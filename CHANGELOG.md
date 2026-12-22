@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.0](https://github.com/elibosley/aula-f75-max/compare/v0.3.1...v0.4.0) (2026-12-22)
+
+
+### Features
+
+* **firmware:** add automatic deep sleep and gauge recovery for F75 Max ([e5fae54](https://github.com/elibosley/aula-f75-max/commit/e5fae5453507deeabaac9ad5c54b425695e90a46))
+* **studio:** add the L99 companion action deck simulator ([#13](https://github.com/elibosley/aula-f75-max/issues/13)) ([65adfce](https://github.com/elibosley/aula-f75-max/commit/65adfce221f17fbc77970df049e9ba8cd2e92946))
+
+
+### Bug Fixes
+
+* **firmware:** keep the F75 Max display mask within its RAM budget ([89df939](https://github.com/elibosley/aula-f75-max/commit/89df939c2d7f9a25af4f4c86749c60d390d01954))
+* **firmware:** restrict deep sleep to F75 Max builds ([14d3d6e](https://github.com/elibosley/aula-f75-max/commit/14d3d6ea9759ccfcc56654f85ddae9ea1745589a))
+
 ## [0.3.1](https://github.com/elibosley/aula-f75-max/compare/v0.3.0...v0.3.1) (2026-11-30)
 
 
