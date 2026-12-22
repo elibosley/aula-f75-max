@@ -22,6 +22,9 @@
 #include "power.h"
 #include "usb_main.h"
 #include "storage_probe.h"
+#ifdef F75_DEEP_SLEEP_QUALIFICATION
+#include "deep_sleep.h"
+#endif
 
 /* USB and supplier radio adapter. Only explicit Save writes reserved records. */
 static f75_state state;
@@ -49,7 +52,11 @@ static union {
 static bool menu_row_cache;
 static bool tile_valid[F75_PANEL_HEIGHT / F75_PANEL_TILE_ROWS];
 static f75_view previous_frame;
+#if F75_PORTRAIT_PANEL
 static uint32_t frame_dirty;
+#else
+static uint16_t frame_dirty;
+#endif
 static bool previous_frame_valid;
 static uint16_t held[MATRIX_ROWS][MATRIX_COLS];
 static uint32_t release_epoch, last_frame, button_changed, button_down_at;
@@ -159,6 +166,9 @@ static bool send_menu_rows(unsigned index){
     }
     memcpy(signatures.menu.rows+frame_y-24,current,sizeof(current));return true;
 }
+#ifdef F75_DEEP_SLEEP_QUALIFICATION
+__attribute__((section(".f75_power_text"), noinline))
+#endif
 static void power_snapshot(uint8_t out[24],uint32_t now){
     uint32_t gauge[6];uint16_t soc=65535;bool charging=false;
     f75_battery_diagnostics(gauge);bool valid=f75_battery_raw_soc(&soc);
@@ -431,6 +441,18 @@ void raw_hid_receive(uint8_t *data, uint8_t length) {
         uint32_t values[6]={budget.stage,budget.rgb,budget.screen,budget.animation_fps,f75_rgb_scan_period(),hardware};
         memcpy(response+8,values,sizeof(values));raw_hid_send(response,sizeof(response));return;
     }
+#ifdef F75_DEEP_SLEEP_QUALIFICATION
+    if (!memcmp(data, "F75Q", 4) && !memcmp(data + 8, "DEEPTEST", 8) && data[16] <= 2) {
+        uint8_t response[32] = {'F', '7', '5', 'Q'};
+        uint32_t values[6] = {0};
+        uint32_t now = timer_read32();
+        memcpy(response + 4, data + 4, 4);
+        f75_deep_sleep_command(data[16], f75_board_usb_active(now), now, values);
+        memcpy(response + 8, values, sizeof(values));
+        raw_hid_send(response, sizeof(response));
+        return;
+    }
+#endif
     if(!memcmp(data,"F75l",4)&&!memcmp(data+8,"HOSTOS!!",8)){
         uint8_t response[32]={'F','7','5','q'};uint32_t transaction;
         memcpy(response+4,data+4,4);memcpy(&transaction,data+20,4);
@@ -1165,7 +1187,20 @@ void housekeeping_task_user(void) {
     f75_rgb_tick(&state, now);
     screen_budget=f75_board_power_budget(&state,now);
 #ifndef F75_USB_ONLY
-    bool idle_radio=screen_budget.stage==F75_SLEEP&&state.pairing==F75_PAIR_IDLE&&
+    bool deep_trial = false;
+#ifdef F75_DEEP_SLEEP_QUALIFICATION
+    bool charging;
+    bool external_power = f75_board_usb_active(now);
+    bool on_battery = f75_battery_charging(&charging) && !charging;
+    bool allow_trial = on_battery && active_slot >= 1 && active_slot <= 3 &&
+        f75_radio_connected() && f75_matrix_ready && f75_rgb_clock_active() &&
+        !diagnostic_rgb_off && !diagnostic_rgb_blank;
+#ifdef F75_DEEP_SLEEP_AUTOMATIC
+    allow_trial = allow_trial && screen_budget.stage == F75_SLEEP;
+#endif
+    deep_trial = f75_deep_sleep_ready(now, state.last_activity, external_power, allow_trial);
+#endif
+    bool idle_radio=(deep_trial||screen_budget.stage==F75_SLEEP)&&state.pairing==F75_PAIR_IDLE&&
         !pending_boot&&!pending_save&&!pending_host_os&&!radio_switch_pending&&
         !macro_player.active&&!mouse_buttons&&!fn&&!boot_held&&!benchmark_active&&
         !transfer.phase&&!bluetooth_settings.replying&&!bluetooth_display.active&&
@@ -1173,6 +1208,20 @@ void housekeeping_task_user(void) {
     for(unsigned i=0;i<256&&idle_radio;++i)if(key_owners[i])idle_radio=false;
     for(unsigned i=0;i<MATRIX_ROWS&&idle_radio;++i)if(matrix_get_row(i))idle_radio=false;
     f75_radio_idle(idle_radio,now);
+#ifdef F75_DEEP_SLEEP_QUALIFICATION
+    if (deep_trial) {
+        if (panel_ready) f75_panel_backlight(false);
+        screen_dark = true;
+        frame_pending = false;
+        uint32_t focus_remaining_ms = focus.running ? focus.remaining_ms : 0;
+        if (idle_radio && f75_deep_sleep_cycle(now, f75_radio_deep_idle(), focus_remaining_ms)) {
+            f75_activity(&state, timer_read32());
+            f75_radio_idle(false, timer_read32());
+        }
+        wait_ms(1);
+        return;
+    }
+#endif
 #endif
     if(!screen_budget.screen&&!benchmark_active){
         if(panel_ready)f75_panel_backlight(false);

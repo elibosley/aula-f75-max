@@ -6,7 +6,7 @@ The factory ROM identifies SN32F29x family 32, chip 5, code options `ffff` and s
 
 ## Adapters and controls
 
-The target includes USB HID, a 15×6 matrix scanner, the real matrix wheel switch, direct SPI display, shared key/RGB scanning, UART2 radio transport, read-only battery gauge, reserved-flash settings, bounded macro playback and fixed configuration/host-evidence protocols. See [the interface guide](../../README.md) for controls, layer behavior, OS detection and limits.
+The target includes USB HID, a 15×6 matrix scanner, the real matrix wheel switch, direct SPI display, shared key/RGB scanning, UART2 radio transport, battery gauge sampling and wake recovery, reserved-flash settings, bounded macro playback and fixed configuration/host-evidence protocols. See [the interface guide](../../README.md) for controls, layer behavior, OS detection and limits.
 
 USB identifies as local development device `feed:f750`, F75 Max WIRED TEST. Bluetooth uses the supplier radio and existing bonds. New BT2 pairing and reconnection were observed on the development board. Receiver operation, power rails, battery endurance and cold wheel-held recovery still need physical qualification.
 

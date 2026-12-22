@@ -224,8 +224,10 @@ and radio-current measurements remain separate gates.
 
 Studio's Battery page and the keyboard header support zero, one, or two decimal
 places. A decimal is finer display resolution, not a capacity or runtime
-measurement. The gauge remains read-only. Its model and profile are not inferred
-from the register layout.
+measurement. The F75 Max firmware wakes its CW2017 gauge if an invalid sample
+coincides with the gauge's sleep or restart state. If a gauge reset clears the
+profile, the firmware can restore and verify the AULA factory profile before
+starting the gauge. It waits for a fresh sample before reporting a percentage.
 
 By default, the estimate retains the supplier reference of 24576 raw SOC counts
 at 100%. After fully charging, unplug USB, refresh Battery, confirm that the
@@ -234,8 +236,8 @@ obtains a fresh valid reading, requires an inactive charging input and absent
 live USB link, and accepts a full reference only between 23040 and 25600 counts.
 It saves the reference and decimal preference through the existing verified
 settings workflow. **Reset calibration** restores the supplier reference while
-keeping the selected number of decimal places. No empty-point discharge, gauge
-profile write, reset, or calibration-register command is performed.
+keeping the selected number of decimal places. Calibration uses only the
+keyboard settings record and leaves the gauge's battery profile intact.
 
 The displayed estimate is `min(10000, round(raw_soc * 10000 / full_reference))`
 in hundredths of a percent. For a full reference of 25600, raw SOC 25387 displays

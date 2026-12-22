@@ -254,6 +254,12 @@ void f75_radio_mouse(uint8_t buttons,int8_t amount){
 bool f75_radio_seen(void){return seen;}
 bool f75_radio_connected(void){return connected;}
 bool f75_radio_busy(void){return head!=tail||waiting;}
+#ifdef F75_DEEP_SLEEP_QUALIFICATION
+bool f75_radio_deep_idle(void) {
+    return radio_sleep_phase == RADIO_SLEEP_ACKED && !f75_radio_busy() &&
+           !ack_pending && !input_length && rx_head == rx_tail;
+}
+#endif
 uint8_t f75_radio_selection_status(void){return selection_status;}
 void f75_radio_diagnostics(uint32_t out[6]){
     out[0]=(uint32_t)seen|((uint32_t)connected<<1)|((uint32_t)waiting<<2)|((uint32_t)report_fault<<3)|((uint32_t)radio_sleep_phase<<4)|((uint32_t)selected<<8)|((uint32_t)last_command<<16);
