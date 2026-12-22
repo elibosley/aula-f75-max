@@ -52,7 +52,11 @@ static union {
 static bool menu_row_cache;
 static bool tile_valid[F75_PANEL_HEIGHT / F75_PANEL_TILE_ROWS];
 static f75_view previous_frame;
+#if F75_PORTRAIT_PANEL
 static uint32_t frame_dirty;
+#else
+static uint16_t frame_dirty;
+#endif
 static bool previous_frame_valid;
 static uint16_t held[MATRIX_ROWS][MATRIX_COLS];
 static uint32_t release_epoch, last_frame, button_changed, button_down_at;
