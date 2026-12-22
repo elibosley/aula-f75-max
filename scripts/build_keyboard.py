@@ -140,7 +140,7 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=ROOT / 'analysis/UNFLASHED')
     args = parser.parse_args()
     include_deep_sleep = args.deep_sleep or args.deep_sleep_qualification
-    if include_deep_sleep and args.usb_only:
+    if include_deep_sleep and (args.target != "f75max" or args.usb_only):
         parser.error("Deep sleep requires the full F75 Max target")
     lock_path = ROOT / '.runtime/keyboard-build.lock'
     lock_path.parent.mkdir(exist_ok=True, mode=0o700)
