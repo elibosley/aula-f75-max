@@ -1,0 +1,95 @@
+@import url("panel-tokens.css");
+
+/* Desktop values extend the Studio settings shell in ui/hardware.css. */
+:root {
+  color-scheme: light dark;
+  --background: #f5f5f7;
+  --surface: #fff;
+  --raised: #f2f2f4;
+  --hover: #e7e7eb;
+  --line: #d6d6dc;
+  --control-line: #8b8b96;
+  --text: #202024;
+  --muted: #606069;
+  --accent: #0867d2;
+  --on-accent: #fff;
+  --accent-hover: #0055b7;
+  --selection: #eaf3ff;
+  --success: #196835;
+  --warning: #785200;
+  --error: #b12838;
+  --radius-card: 10px;
+  --radius-control: 6px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --bar-height: 58px;
+  --sidebar-width: 210px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #202023;
+    --surface: #2b2b2f;
+    --raised: #35353b;
+    --hover: #414148;
+    --line: #494950;
+    --control-line: #85858f;
+    --text: #f5f5f7;
+    --muted: #b5b5bf;
+    --accent: #64acff;
+    --on-accent: #10243c;
+    --accent-hover: #8bc1ff;
+    --selection: #203850;
+    --success: #83d8a3;
+    --warning: #ffd18b;
+    --error: #ffb7bf;
+  }
+}
+
+.simulator {
+  --accent: #713c94;
+  --accent-hover: #582a79;
+  --selection: #f3e9fb;
+  --scene-glow: #fff4f0;
+  --scene-start: #f5d8e9;
+  --scene-end: #cfc5ee;
+  --device-edge: #a48fbd;
+  --device-case: #6a557e;
+  --device-rim: #534261;
+  --device-shadow: #3b224a44;
+  --screen-background: #211831;
+  --screen-text: #fff5fa;
+  --screen-muted: #e0cce9;
+  --screen-mint: #a0efd7;
+  --screen-outline: #6d527e;
+  --screen-selected: #573762;
+  --screen-violet: #553a77;
+  --screen-rose: #78476c;
+  --screen-starlight: #b075aa99;
+  --screen-spark: #ffe6f8cc;
+  --screen-shimmer: #ffffff20;
+  --tile-lavender: #c9b2ff;
+  --tile-rose: #ffafda;
+  --tile-mint: #8de9d0;
+  --tile-sky: #a1d6ff;
+  --tile-peach: #ffc493;
+  --swatch-edge: #5c4a64;
+}
+
+@media (prefers-color-scheme: dark) {
+  .simulator {
+    --accent: #e1bbff;
+    --on-accent: #30203f;
+    --accent-hover: #efd7ff;
+    --selection: #452e59;
+    --scene-glow: #8770a173;
+    --scene-start: #4d3555;
+    --scene-end: #342b51;
+    --device-shadow: #0007;
+  }
+}

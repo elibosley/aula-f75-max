@@ -1,0 +1,16 @@
+:root {
+  /* The example panel uses the dark onboard appearance and the default mint screen accent. */
+  --panel-touch-width: 320px;
+  --panel-touch-height: 480px;
+  --panel-wheel-width: 135px;
+  --panel-wheel-height: 240px;
+  --panel-background: #101817;
+  --panel-line: #637d75;
+  --panel-tile: #20302d;
+  --panel-focus: #91e2ce;
+  --panel-text: #e8f3ef;
+  --panel-muted: #acc6bf;
+  --panel-disabled: #97a9a4;
+  --panel-warning: #ffd18b;
+  --panel-error: #ffb7bf;
+}

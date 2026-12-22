@@ -1,0 +1,6 @@
+{
+  "name": "F75 Studio",
+  "startingPoints": [
+    {"name": "Action deck simulator", "path": "action-deck/index.html"}
+  ]
+}
